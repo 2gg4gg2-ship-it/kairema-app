@@ -40,6 +40,11 @@ class Bridge(private val ctx: Context, private val web: WebView) {
     // Ответ модели может молчать долго (размышления, поиск на стороне провайдера): для запроса чата ждём до 30 минут между кусками.
     // Если модель всё ещё думает, соединение не рвём; остановить можно кнопкой «Стоп».
     private val httpLong = http.newBuilder().readTimeout(1800, TimeUnit.SECONDS).build()
+    // Быстрый клиент для проверки ключа и списка моделей: если провайдер молчит, пользователь не ждёт минутами.
+    private val fastHttp = http.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
     private val pool = Executors.newCachedThreadPool()
     /** Начало ответа для уведомления «ответ готов»: только основные ответы чата (в запросе notify=1). */
     private val previews = ConcurrentHashMap<String, StringBuilder>()
@@ -225,7 +230,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         pool.execute {
             try {
                 val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", "ping"))
-                open(reqId, JSONObject(provider), msgs, 16).use { resp ->
+                open(reqId, JSONObject(provider), msgs, 16, fast = true).use { resp ->
                     if (resp.isSuccessful) done(reqId, null) else done(reqId, errorText(resp))
                 }
             } catch (e: Exception) {
@@ -708,7 +713,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         val anthropic = base.contains("anthropic.com")
         if (base.contains("openrouter.ai")) {
             // Список моделей у OpenRouter открыт без ключа, поэтому ключ проверяем отдельным запросом.
-            val kc = http.newCall(
+            val kc = fastHttp.newCall(
                 Request.Builder().url("$base/key").header("Authorization", "Bearer $key").build()
             )
             calls[reqId] = kc
@@ -726,7 +731,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             endpoint = base.removeSuffix("/chat/completions").trimEnd('/') + "/models"
             rb.header("Authorization", "Bearer $key")
         }
-        val call = http.newCall(rb.url(endpoint).build())
+        val call = fastHttp.newCall(rb.url(endpoint).build())
         calls[reqId] = call
         return call.execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException(errorText(resp))
@@ -788,7 +793,8 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         }
     }
 
-    private fun open(reqId: String, p: JSONObject, msgs: JSONArray, maxTokens: Int?): Response {
+    /** fast = true: короткое ожидание (проверка ключа); иначе долгое, для ответов чата. */
+    private fun open(reqId: String, p: JSONObject, msgs: JSONArray, maxTokens: Int?, fast: Boolean = false): Response {
         val key = SecureKeys.load(ctx, p.getString("id"))
             ?: throw IllegalStateException("ключ не найден на устройстве")
         var base = normBase(p.getString("url"))
@@ -847,7 +853,8 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             body.put("tools", agentTools)
             if (!anthropic) body.put("tool_choice", "auto")
         }
-        val call = httpLong.newCall(
+        val client = if (fast) fastHttp else httpLong
+        val call = client.newCall(
             rb.url(endpoint)
                 .post(body.toString().toRequestBody("application/json".toMediaType()))
                 .build()

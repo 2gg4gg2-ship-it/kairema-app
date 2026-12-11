@@ -3,6 +3,8 @@
 const PROV_EN={"Проверить ключ":"Verify key","Проверяем ключ…":"Checking key…","Проверяем модель…":"Checking model…","✓ Ключ принят. Выберите модель":"✓ Key accepted. Choose a model","Выберите модель":"Choose a model","Выбрать модель":"Choose model","Поиск по названию":"Search by name","Текущая модель":"Current model","Например, OpenRouter":"E.g. OpenRouter","провайдер не вернул моделей":"the provider returned no models","Ключ не принят, провайдер не сохранён":"Key rejected, provider not saved","Все":"All","Бесплатные":"Free","Платные":"Paid","Показать ещё":"Show more","Источники":"Sources","Провайдер и модель":"Provider and model","Выбрать другую модель":"Choose another model","Управление провайдерами":"Manage providers","Загружаю модели…":"Loading models…"};
 const PROV_ACT='kact',MCACHE={};
 function actProv(){const ok=S.providers.filter(x=>x.ok);return ok.find(x=>x.id===st.get(PROV_ACT))||ok[0]}
+/* Если провайдер отвечает долго, кнопка пишет об этом, а не просто крутится. Таймер надо очистить после ответа (clearTimeout). */
+function slowHint(btn){return setTimeout(()=>{if(btn.disabled)btn.innerHTML='<span class="spin"></span>Ждём ответ провайдера…'},6000)}
 /* Системная инструкция: язык ответа как у вопроса и оформление в Markdown. */
 /* Честные факты о ВЫБРАННОЙ модели и о том, что включено сейчас: модель сама часто путает своё имя, поэтому имя берём из настроек. */
 function modelFacts(){
@@ -122,10 +124,10 @@ function chatProvForm(i,done){
    const reset=()=>{sv.disabled=false};
    const choose=()=>pickModel(okList,e.model,async m=>{
     sv.disabled=true;sv.innerHTML='<span class="spin"></span>Проверяем модель…';stt.className='stat';stt.textContent='';
-    let err='';
+    let err='';const sh=slowHint(sv);
     if(!Native.on)await wait(900);
     else{try{await Native.run('verify',[JSON.stringify({id,url,model:m})])}catch(x){err=x.message}}
-    sv.innerHTML='Выбрать модель';reset();
+    clearTimeout(sh);sv.innerHTML='Выбрать модель';reset();
     if(err){stt.className='stat bad';stt.textContent='✗ '+err+' ('+m+')';return}
     const p={id,name,model:m,url,ok:true};
     if(i<0)S.providers.push(p);else S.providers[i]=p;
@@ -134,9 +136,10 @@ function chatProvForm(i,done){
    if(okList){choose();return}
    sv.disabled=true;sv.innerHTML='<span class="spin"></span>Проверяем ключ…';stt.className='stat';stt.textContent='';
    if(kv){Native.saveKey(id,kv);keyPut=true}
-   let list=[],err='';
+   let list=[],err='';const sh=slowHint(sv);
    if(!Native.on){await wait(900);if(/bad|fail/i.test(kv))err='ключ отклонён (401)';else list=['demo-model-a','demo-model-b']}
    else{try{let raw='';await Native.run('models',[JSON.stringify({id,url})],t=>{raw+=t});list=JSON.parse(raw||'[]')}catch(x){err=x.message}}
+   clearTimeout(sh);
    if(!err&&!list.length)err='провайдер не вернул моделей';
    if(err){
     stt.className='stat bad';stt.textContent='✗ '+err;sv.innerHTML='Проверить ключ';reset();
