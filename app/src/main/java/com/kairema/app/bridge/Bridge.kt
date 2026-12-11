@@ -234,7 +234,13 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                     if (resp.isSuccessful) done(reqId, null) else done(reqId, errorText(resp))
                 }
             } catch (e: Exception) {
-                done(reqId, netError(e))
+                // Список моделей уже получен, значит ключ принят. Если выбранная модель молчит, так и говорим.
+                val text = if (e is java.net.SocketTimeoutException) {
+                    "ключ принят, но модель не ответила за 45 секунд. Выберите другую модель из списка"
+                } else {
+                    netError(e)
+                }
+                done(reqId, text)
             }
         }
     }
