@@ -131,13 +131,22 @@ class Attach(private val act: Activity, private val web: WebView) {
             sendBytes(id, "$base.jpg", "image/jpeg", "", jpg)
             return
         }
+        val zipLike = name.endsWith(".zip", ignoreCase = true) || mime.contains("zip", ignoreCase = true)
+        val cap = if (zipLike) ZipLimits().maxZipBytes else MAX_BYTES
+        val capText = if (zipLike) "30 МБ" else "20 МБ"
         val size = sizeOf(u)
-        if (size > MAX_BYTES) {
-            send(id, JSONObject().put("n", name).put("err", "файл больше 20 МБ"))
+        if (size > cap) {
+            send(id, JSONObject().put("n", name).put("err", "файл больше $capText"))
             return
         }
-        val bytes = readLimited(u) ?: run {
-            send(id, JSONObject().put("n", name).put("err", "файл больше 20 МБ"))
+        val bytes = readLimited(u, cap) ?: run {
+            send(id, JSONObject().put("n", name).put("err", "файл больше $capText"))
+            return
+        }
+        // Архив: распаковываем в папку агента и даём модели текст (список файлов и тексты).
+        if (zipLike) {
+            val folder = unpackToWorkspace(name, bytes)
+            sendBytes(id, name, "text/plain", "", ZipText.toText(name, bytes, folder).toByteArray(Charsets.UTF_8))
             return
         }
         val pdf = mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)
@@ -153,7 +162,19 @@ class Attach(private val act: Activity, private val web: WebView) {
         sendBytes(id, name, if (pdf) "application/pdf" else mime, key, bytes)
     }
 
-    private fun readLimited(u: Uri): ByteArray? {
+    /** Распаковать архив в папку агента (filesDir/work/kairema-work/имя). Возвращает путь относительно домашней папки агента или null. */
+    private fun unpackToWorkspace(name: String, bytes: ByteArray): String? = try {
+        val root = File(act.filesDir, "work/kairema-work")
+        val base = ZipText.folderName(name)
+        var dir = File(root, base)
+        if (dir.exists()) dir = File(root, base + "-" + (System.currentTimeMillis() % 100000))
+        ZipText.unpack(bytes, dir)
+        "kairema-work/" + dir.name
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun readLimited(u: Uri, cap: Long): ByteArray? {
         act.contentResolver.openInputStream(u)?.use { ins ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(64 * 1024)
@@ -162,7 +183,7 @@ class Attach(private val act: Activity, private val web: WebView) {
                 val n = ins.read(buf)
                 if (n < 0) break
                 total += n
-                if (total > MAX_BYTES) return null
+                if (total > cap) return null
                 out.write(buf, 0, n)
             }
             return out.toByteArray()
