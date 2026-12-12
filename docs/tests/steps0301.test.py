@@ -36,7 +36,7 @@ with sync_playwright() as p:
     check('сводка: последний шаг и счётчик шагов', 'Проверяю итог' in r['sum'] and 'шагов' in r['sum'] and 'Думает' in r['sum'], r)
     check('4 шага в списке, текст шага скрыт', r['n'] == 4 and r['vis'] == 'none', r)
     check('нажатие открывает текст шага, при добавлении он остаётся открытым', r['vis2'] != 'none' and r['n2'] == 5 and r['open1'], r)
-    check('по окончании: «Размышления», без последнего шага в строке', 'Размышления' in r['done'], r)
+    check('по окончании: «Размышления», без последнего шага в строке', 'Размышление: ' in r['done'] and 'Размышления' not in r['done'], r)
     # поворот
     game = '<!doctype html><canvas id=c></canvas><script>function f(){requestAnimationFrame(f)}f();addEventListener("keydown",()=>{})</script>'
     pg.evaluate("window.__or=[]")

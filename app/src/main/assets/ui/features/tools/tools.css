@@ -48,7 +48,7 @@
 .tk-h{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:32px;padding:6px 0;text-align:left;color:var(--tx);font:500 13.5px/1.4 var(--body)}
 .tk-d{position:absolute;left:0;top:12px;width:9px;height:9px;border-radius:50%;background:var(--tx2);opacity:.6}
 .tk-st.cur .tk-d{background:var(--blue);opacity:1;animation:pls 1.2s ease-in-out infinite}
-.tk-b{display:none;padding:0 0 8px;white-space:pre-wrap;color:var(--tx2);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.tk-b{display:none;max-height:220px;overflow:auto;padding:0 0 8px;white-space:pre-wrap;color:var(--tx2);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .tk-st.open .tk-b{display:block}
 .tk-st.nob .tk-b{display:none!important}
 @keyframes pls{50%{transform:scale(1.5)}}

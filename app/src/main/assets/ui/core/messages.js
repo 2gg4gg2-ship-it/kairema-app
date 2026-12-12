@@ -60,7 +60,7 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
     else{const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();if(!msgs.some(x=>x.t)&&!box.children.length)paint(box,msgs)}
    }else if(got&&m.t){try{Log.add('chat',e.message)}catch(_){}mdRender(bd,m.t,m);m.cut=1;stopTail(d,'Связь прервалась, ответ неполный. Продолжить')}
    else{m.err=1;bd.classList.remove('wait');m.t=bd.textContent='Не удалось получить ответ: '+e.message;try{Log.add('chat',e.message)}catch(_){}errTail(d,m,msgs)}
-  }finally{window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{window.GEN=null;if(typeof Tools!=='undefined')Tools.thoughtDone(d);if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
   return}
  await wait(1000);
  const full=L((tag||'')+REPLY+(S.web?' Использованы актуальные данные из интернета.':''));bd.textContent='';

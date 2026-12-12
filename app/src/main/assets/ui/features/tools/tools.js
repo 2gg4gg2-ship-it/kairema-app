@@ -81,7 +81,7 @@ const Tools=(()=>{
   draw()};
  /* Параметры для провайдера: 1 думать, -1 быстро, 0 как есть */
  api.think=()=>!canThink()?0:tm()==='think'?1:tm()==='instant'?-1:0;
- api.sysx=last=>{let s='';
+ api.sysx=last=>{let s=api.thinkRule;
   if(last&&last.deep)s+='\n\nDeep research mode. Write a thorough, well-structured report in the language of the question, 500-900 words: a title (#), a 2-3 sentence summary, sections with ## headings, key findings in **bold**, a comparison table when it helps (follow the table rules), a short conclusion, and a section "Что осталось неясным" (or "Open questions" in English) for gaps and conflicts between sources. Use ONLY facts from the provided search results (or from your own web search) and cite them as [1], [2]; never invent sources, numbers or quotes. If the sources disagree or are weak, say so. Be specific and avoid filler.';
   if(tm()==='think')s+='\n\nThink carefully and reason step by step before giving the final answer.';
   if(tm()==='instant')s+='\n\nInstant mode: answer right away and concisely, without long reasoning.';
@@ -90,7 +90,10 @@ const Tools=(()=>{
  /* Размышления показываются шагами, как у Claude: заголовок каждого абзаца («Разбор списка пунктов из запроса»), полный текст по нажатию.
     Заголовок берётся из **жирной строки** или «# заголовка» в начале абзаца, иначе это первая фраза абзаца (до 70 символов). Модель не вызывается. */
  api.steps=text=>{
-  const paras=String(text||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),out=[];
+  let paras=String(text||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),out=[];
+  if(paras.length<2)paras=String(text||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  /* длинный кусок режем на группы по 2-3 предложения (до 240 символов), чтобы не было простыни */
+  paras=paras.flatMap(p=>{if(p.length<=260)return[p];const g=[];let c='';for(const x of p.split(/(?<=[.!?])\s+/)){if(c&&(c+' '+x).length>240){g.push(c);c=x}else c=c?c+' '+x:x}if(c)g.push(c);return g});
   for(const p of paras){
    let title='',body=p,m=p.match(/^(?:\*\*|__)(.{3,90}?)(?:\*\*|__)\s*(?:\n|$)/)||p.match(/^#{1,4}\s+(.{3,90}?)\s*(?:\n|$)/);
    if(m){title=m[1];body=p.slice(m[0].length).trim()}
@@ -101,7 +104,7 @@ const Tools=(()=>{
   return out};
  api.thought=(d,m,t)=>{
   let e=d._th;
-  if(!e){e=el(`<details class="think"><summary><span class="tk-sp"></span><span class="tk-t">${L('Думает…')}</span><span class="tk-s"></span><span class="tk-n"></span></summary><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;m.thinkOpen=m.thinkOpen||{}}
+  if(!e){e=el(`<details class="think"><summary><span class="tk-sp"></span><span class="tk-t">${L('Думает…')}</span><span class="tk-s"></span><span class="tk-n"></span></summary><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;e._t0=Date.now();m.thinkOpen=m.thinkOpen||{};e._iv=setInterval(()=>{if(e._done||!e.isConnected){clearInterval(e._iv);return}$('.tk-t',e).textContent=L('Думает…')+' '+api.secs(e._t0)+' '+L('с')},1000)}
   m.think=(m.think||'')+t;
   if(!e._drawn){e._drawn=1;api.drawThink(d,m);return}
   if(e._raf)return;
@@ -122,7 +125,11 @@ const Tools=(()=>{
    tb.append(r)});
   if(e.open)tb.scrollTop=1e6;
   const b=d.parentNode;if(b&&b._stk!==false&&!b._tch&&b.scrollHeight-b.scrollTop-b.clientHeight<160)b.scrollTop=1e6};
- api.thoughtDone=d=>{const e=d._th;if(!e)return;e._done=true;e.open=false;$('.tk-t',e).textContent=L('Размышления');e.classList.add('done');$$('.tk-st.cur',e).forEach(x=>x.classList.remove('cur'))};
+ api.thoughtDone=d=>{const e=d._th;if(!e||e._done)return;e._done=true;e._t1=Date.now();clearInterval(e._iv);e.open=false;$('.tk-t',e).textContent=L('Размышление')+': '+api.secs(e._t0,e._t1)+' '+L('с');e.classList.add('done');$$('.tk-st.cur',e).forEach(x=>x.classList.remove('cur'))};
+ /* Секунды размышления (для заголовка «Размышление: 42 с») */
+ api.secs=(a,b)=>Math.max(1,Math.round(((b||Date.now())-a)/1000));
+ /* Правило для модели: ход рассуждений короткими абзацами с заголовком в жирном, без сплошного текста */
+ api.thinkRule='\n\n[РАЗМЫШЛЕНИЯ] Ход рассуждений пиши на языке последнего сообщения пользователя (по-русски, если он пишет по-русски). Короткими абзацами: каждый абзац начинай с заголовка в **жирном** (3-6 слов), затем 1-3 коротких предложения. Не пиши сплошным текстом.';
  /* ---- Встроенный поиск модели (у провайдера свой интернет-поиск) ----
     or: OpenRouter, плагин web (подходит любой модели OpenRouter); anthropic: инструмент web_search у Claude; oai: модели OpenAI *search*.
     Определяется по адресу и названию модели. Реальные запросы уходят в Kotlin (поля web, webmax у провайдера). */

@@ -90,7 +90,7 @@ with sync_playwright() as p:
       const e=d.querySelector('details.think');const o1=e.open,s1=e.querySelector('summary').textContent;
       Tools.thoughtDone(d);const s2=e.querySelector('summary').textContent;box.remove();return{o1,s1,s2}})()""")
     check('размышления: по умолчанию свёрнуты (вкладка)', th['o1'] is False, th)
-    check('размышления: в заголовке счётчик, затем «Размышления»', 'Думает' in th['s1'] and 'симв' in th['s1'] and 'Размышления' in th['s2'], th)
+    check('размышления: в заголовке счётчик, затем «Размышления»', 'Думает' in th['s1'] and 'симв' in th['s1'] and 'Размышление: ' in th['s2'], th)
     # --- масштаб предпросмотра
     pg.evaluate("Art.preview('<!doctype html><html><body style=\"font-size:20px\">Привет<h1>Страница</h1></body></html>','Тест','','html')"); pg.wait_for_timeout(900)
     check('предпросмотр: кнопки масштаба есть', pg.locator('.art-z [data-zi]').count() == 1 and pg.locator('.art-z [data-zo]').count() == 1)

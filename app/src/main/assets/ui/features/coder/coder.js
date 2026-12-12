@@ -372,6 +372,7 @@ async function zipToTermux(zf,say){
  const nap=async ms=>{const t0=Date.now();while(!stopped&&Date.now()-t0<ms)await new Promise(r=>setTimeout(r,400))};
  /* Обрыв посреди ответа: уже написанное сохраняется, повтор просит модель продолжить с того места.
     Вызовы инструментов, которые не успели прийти, теряются: модель повторит их при продолжении. */
+let thinkTo=null;
  async function llm(p,anth,sys,conv,tools,onText){
   let base='',c2=conv;
   for(let a=0;;a++){
@@ -396,7 +397,7 @@ async function zipToTermux(zf,say){
   const out=anth?toAnth(conv):toOAI(conv);
   const h=Native.run('chat',[JSON.stringify(prov),JSON.stringify(out)],t=>{const c=t.charCodeAt(0);
    if(c===5){showNet(t.slice(1));return}
-   if(c===3){cut=1;return}if(c===2||c===1)return;
+   if(c===3){cut=1;return}if(c===1){if(thinkTo)thinkTo(t.slice(1));return}if(c===2)return;
    if(c===4){try{calls=JSON.parse(t.slice(1))}catch(e){}return}
    text+=t;if(onText)onText(text)});
   live.add(h);try{await h}finally{live.delete(h)}
@@ -510,9 +511,11 @@ async function zipToTermux(zf,say){
    const hookFinish=async()=>{let t='';for(const h of hk){if(h.event!=='on_finish'||!h.run)continue;const r=await runHook(h,'');
      add({k:'tool',n:'hook',h:'Хук on_finish: '+h.run.slice(0,50),st:r.code===0?'ok':'err',d:'',o:r.out});if(r.code!==0)t+='\n$ '+h.run+' → код '+r.code+'\n'+r.out}return t};
    const prevStop=(()=>{const a=[...msgs].reverse().find(x=>x&&x.r==='a'&&x!==m);return !!(a&&a.stopped)})();
-   const sys=sysPrompt()+sysAgent()+(prevStop?CONT_NOTE:'')+(typeof sysExtra==='function'?sysExtra(msgs):'')+'\n\n[НАВЫКИ] Доступны навыки (пользователь вызывает командой /имя, ты можешь загрузить инструментом skill): '+skList.map(x=>x.n+' — '+x.d).join('; ')+'.'+ins+langRule(last&&(last.q||last.t));
+   const sys=sysPrompt()+sysAgent()+(typeof Tools!=='undefined'?Tools.thinkRule:'')+(prevStop?CONT_NOTE:'')+(typeof sysExtra==='function'?sysExtra(msgs):'')+'\n\n[НАВЫКИ] Доступны навыки (пользователь вызывает командой /имя, ты можешь загрузить инструментом skill): '+skList.map(x=>x.n+' — '+x.d).join('; ')+'.'+ins+langRule(last&&(last.q||last.t));
    netNote=t=>{bd.textContent=t;scl(box)};
-   const turn=async tools=>{bd.textContent='';return llm(p,anth,sys,conv,tools?allTools():null,t=>{bd.textContent=t;scl(box)})};
+   const turn=async tools=>{bd.textContent='';d._th=null;const tk={};let seen=0;thinkTo=t=>{if(typeof Tools!=='undefined')Tools.thought(d,tk,t)};
+    try{return await llm(p,anth,sys,conv,tools?allTools():null,t=>{if(!seen){seen=1;if(typeof Tools!=='undefined')Tools.thoughtDone(d)}bd.textContent=t;scl(box)})}
+    finally{thinkTo=null;if(typeof Tools!=='undefined')Tools.thoughtDone(d)}};
    /* Подагент: свой контекст, только чтение (list_dir, read_file, search, web_fetch), возвращает отчёт. */
    const SUBT=['list_dir','read_file','search','web_fetch'];
    const runSub=async(a,st)=>{
