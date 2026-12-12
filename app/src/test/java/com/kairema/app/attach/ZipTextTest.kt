@@ -169,4 +169,91 @@ class ZipTextTest {
         assertTrue(t.contains("Main.kt"))
         assertFalse(t.contains("SECRET_CODE_42"))
     }
+
+    /** Архив на диске: распаковка из файла, как в приложении. */
+    private fun zipFileOf(dir: File, vararg entries: Pair<String, ByteArray>): File {
+        val f = File(dir, "in.zip")
+        f.writeBytes(zip(*entries))
+        return f
+    }
+
+    /** Все файлы под корнем, пути относительно корня с «/». */
+    private fun filesUnder(root: File): Set<String> =
+        root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).path.replace('\\', '/') }.toSet()
+
+    /** Zip-slip: записи с «..», с обходом через середину пути, с обратным слэшем и с буквой диска не выходят из папки. */
+    @Test fun zipSlipEntriesNeverLeaveTheFolder() {
+        val base = Files.createTempDirectory("zipslip").toFile()
+        val archive = zipFileOf(
+            base,
+            "../evil1.txt" to "x".toByteArray(),
+            "a/../../evil2.txt" to "x".toByteArray(),
+            "a/../../../evil3.txt" to "x".toByteArray(),
+            "..\\evil4.txt" to "x".toByteArray(),
+            "C:/win5.txt" to "x".toByteArray(),
+            "/abs6.txt" to "x".toByteArray(),
+            "ok/x.txt" to "fine".toByteArray()
+        )
+        val dest = File(base, "proj")
+        val r = ZipText.unpackFile(archive, dest)
+        // «/abs6.txt» становится «abs6.txt» внутри папки проекта: это безопасно, а не выход наружу
+        assertEquals(2, r.files)
+        assertEquals(setOf("abs6.txt", "ok/x.txt"), filesUnder(dest))
+        assertEquals(setOf("in.zip", "proj/abs6.txt", "proj/ok/x.txt"), filesUnder(base))
+        assertFalse(File(base, "evil1.txt").exists())
+        assertFalse(File(base, "evil2.txt").exists())
+        assertFalse(File(base, "evil3.txt").exists())
+        assertFalse(File(base, "evil4.txt").exists())
+    }
+
+    /** Общий объём распаковки: файлы не превышают лимит, после исчерпания объёма распаковка останавливается. */
+    @Test fun unpackStopsWhenTotalBytesLimitIsReached() {
+        val base = Files.createTempDirectory("ziplimit").toFile()
+        val archive = zipFileOf(
+            base,
+            "a.bin" to ByteArray(40_000) { 1 },
+            "b.bin" to ByteArray(40_000) { 2 },
+            "c.txt" to "later".toByteArray()
+        )
+        val dest = File(base, "p")
+        val r = ZipText.unpackFile(archive, dest, ZipLimits(maxUnpackBytes = 80_000, maxUnpackFileBytes = 1_000_000))
+        assertEquals(2, r.files)
+        assertEquals(80_000L, r.bytes)
+        assertTrue(r.stopped)
+        assertEquals(setOf("a.bin", "b.bin"), filesUnder(dest))
+        assertEquals(80_000L, dest.walkTopDown().filter { it.isFile }.sumOf { it.length() })
+    }
+
+    /** Файл больше оставшегося объёма пропускается целиком: общий лимит не превышается даже на одном байте. */
+    @Test fun fileLargerThanRemainingRoomIsDropped() {
+        val base = Files.createTempDirectory("ziproom").toFile()
+        val archive = zipFileOf(
+            base,
+            "a.bin" to ByteArray(40_000) { 1 },
+            "b.bin" to ByteArray(50_000) { 2 }
+        )
+        val dest = File(base, "p")
+        val r = ZipText.unpackFile(archive, dest, ZipLimits(maxUnpackBytes = 80_000, maxUnpackFileBytes = 1_000_000))
+        assertEquals(1, r.files)
+        assertEquals(1, r.tooBig)
+        assertFalse(r.stopped)
+        assertEquals(setOf("a.bin"), filesUnder(dest))
+        assertTrue(dest.walkTopDown().filter { it.isFile }.sumOf { it.length() } <= 80_000L)
+    }
+
+    /** Лимит числа записей: лишние записи не распаковываются, распаковка помечена как остановленная. */
+    @Test fun unpackStopsAtEntryLimit() {
+        val base = Files.createTempDirectory("zipentries").toFile()
+        val archive = zipFileOf(
+            base,
+            "1.txt" to "a".toByteArray(),
+            "2.txt" to "b".toByteArray(),
+            "3.txt" to "c".toByteArray()
+        )
+        val dest = File(base, "p")
+        val r = ZipText.unpackFile(archive, dest, ZipLimits(maxUnpackEntries = 2))
+        assertEquals(2, r.files)
+        assertTrue(r.stopped)
+        assertFalse(File(dest, "3.txt").exists())
+    }
 }

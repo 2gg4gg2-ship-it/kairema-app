@@ -36,6 +36,7 @@ Chx.ser=(m,local)=>{
  if(Array.isArray(m.ag)&&m.ag.length)o.ag=m.ag.slice(-60).map(s=>({k:s.k,t:s.t?String(s.t).slice(0,300):undefined,n:s.n,h:s.h?String(s.h).slice(0,120):undefined,st:s.st==='run'?'err':s.st,o:s.o?String(s.o).slice(0,300):undefined}));
  if(Array.isArray(m.plan)&&m.plan.length)o.plan=m.plan.slice(0,30).map(p=>({t:String(p.t||'').slice(0,160),s:p.s}));
  if(m.cp&&typeof m.cp.h==='string')o.cp={h:m.cp.h,dir:String(m.cp.dir||'')};
+ if(m.wd&&typeof m.wd.dir==='string')o.wd={dir:String(m.wd.dir).slice(0,300),be:m.wd.be==='termux'?'termux':'android'};
  if(ps.length)o.parts=ps;
  if(nn.length)o.n=nn;
  return o};
@@ -50,6 +51,7 @@ Chx.hyd=o=>{
  if(Array.isArray(o.ag)&&o.ag.length)m.ag=o.ag.slice(-60).filter(s=>s&&(s.k==='say'||s.k==='tool'));
  if(Array.isArray(o.plan)&&o.plan.length)m.plan=o.plan.slice(0,30).filter(p=>p&&typeof p.t==='string');
  if(o.cp&&/^[0-9a-f]{7,40}$/.test(String(o.cp.h)))m.cp={h:o.cp.h,dir:String(o.cp.dir||'').slice(0,200)};
+ if(o.wd&&typeof o.wd.dir==='string')m.wd={dir:String(o.wd.dir).slice(0,300),be:o.wd.be==='termux'?'termux':'android'};
  if(o.cost&&typeof o.cost==='object')m.cost={i:+o.cost.i||0,o:+o.cost.o||0,c:typeof o.cost.c==='number'?o.cost.c:null,e:o.cost.e?1:0};
  if(Chx.db()&&o.img&&safe(o.img.path))m.img={mime:String(o.img.mime||'image/png'),path:o.img.path};
  if(Array.isArray(o.parts)&&o.parts.length)m.parts=o.parts.filter(p=>p&&(p.k==='text'||(Chx.db()&&(p.k==='image'||p.k==='pdf')&&safe(p.path))));

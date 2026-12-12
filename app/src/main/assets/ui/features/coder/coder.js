@@ -8,6 +8,7 @@
    read_image (картинка из проекта, до 400 КБ; если модель не видит, вернётся описание другой моделью).
    Расширения: Coder.register({defs,has,call,meta,ready}) — так подключаются MCP-серверы (features/mcp/mcp.js).
    Где выполняется: Termux, если он установлен и разрешён (git, python, node…), иначе песочница приложения (Shell.kt, без git и python).
+   Архив из чата (0.51.0): «Архив: песочница / Termux». В режиме Termux проект копируется из песочницы в $HOME/kairema-work/<имя>, и корнем агента становится копия (см. zipToTermux). Нет Termux или места — остаётся песочница, причина показывается в шаге агента.
    Подтверждения (как у Codex): «Только чтение» · «Спрашивать» · «Правки сами» · «Полный авто». Опасные команды спрашиваются всегда.
    Файловые инструменты работают только внутри папки проекта; команды ограничить папкой нельзя (это оболочка телефона), поэтому
    режим «Полный авто» стоит включать осознанно. Откат: перед первой правкой файла в запуске его исходный текст запоминается
@@ -18,11 +19,12 @@
    Убрать модуль: удалить папку и строки в index.html (в core/messages.js вызов защищён typeof). Тест: docs/tests/coder039.test.py */
 const Coder=(()=>{
  const KS='kairema.coder.v1',MAXOUT=12000;
- const cfg={on:0,mode:'ask',dir:'kairema-work',steps:40,env:'auto',instr:1,hooks:0};
+ const cfg={on:0,mode:'ask',dir:'kairema-work',steps:40,env:'auto',instr:1,hooks:0,zip:'sandbox'};
  const INSTR=['KAIREMA.md','AGENTS.md','CLAUDE.md'];
  /* Правило языка ставится в самый конец системного запроса (последнее слышнее): слабые модели иначе уходят на китайский. */
  const langRule=t=>'\n\n[ЯЗЫК ОТВЕТА] Всегда пиши на языке последнего сообщения пользователя'+(/[а-яёіїєґ]/i.test(String(t||''))?' (русский или украинский, как у пользователя)':'')+': и текст между шагами, и итог. Не переходи на китайский или другой язык, даже если файлы, веб-страницы и ответы инструментов на другом языке. Код, команды и имена файлов не переводи.';
  try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'))}catch(e){}
+ cfg.zip=cfg.zip==='termux'?'termux':'sandbox';
  const save=()=>{try{localStorage.setItem(KS,JSON.stringify(cfg))}catch(e){}};
  const MODES={
   read:['Только чтение','Читает и ищет, ничего не меняет и не запускает'],
@@ -140,7 +142,100 @@ const Coder=(()=>{
   envC={be,info:''};
   try{const r=await sh('echo "cwd: $PWD"; uname -sm 2>/dev/null; for c in git python python3 pip node npm java gradle make gcc cargo go; do command -v $c >/dev/null 2>&1 && echo "есть: $c"; done',{timeout:30});envC.info=(r.out||'').trim().replace(/\n+/g,'; ')}catch(e){}
   return envC}
- const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nКогда закончишь, напиши коротко: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.';
+
+ /* ---- Архив в Termux (0.51.0): копия проекта из песочницы в $HOME/kairema-work/<имя>; корнем агента становится она ----
+    Порядок: Termux отвечает → корень $HOME/kairema-work проверен (запись есть, канонический путь, без симлинка) → папка проекта
+    создаётся новая (если имя занято, добавляется суффикс -2, -3…; чужое не трогаем) → файлы передаются base64 пачками →
+    число файлов проверяется. Служебные папки не копируются. Любой сбой: песочница, причина в шаге агента. */
+ const TX_MAX=12*1024*1024,TX_SKIP=['.git','node_modules','build','.gradle','.idea','__pycache__','.venv','venv'];
+ const TX_KEY='kairema.coder.zipcopy.v1';
+ let zipTx=0;
+ const txMap=()=>{try{const o=JSON.parse(localStorage.getItem(TX_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}};
+ const txSave=(k,v)=>{try{const o=txMap();o[k]=v;const ks=Object.keys(o);if(ks.length>50)delete o[ks[0]];localStorage.setItem(TX_KEY,JSON.stringify(o))}catch(e){}};
+ const txName=s=>{const n=String(s||'').replace(/^.*\//,'').replace(/[^\p{L}\p{N} ._-]/gu,'_').replace(/^[ .]+/,'').trim().slice(0,60);return n||'project'};
+ /* Путь лежит прямо внутри рабочей области (root/имя): без вложенности и без «..». */
+ const inRoot=(p,root)=>typeof p==='string'&&p.indexOf(root+'/')===0&&/^[^\/]+$/.test(p.slice(root.length+1));
+ /* Команда, которая меняет или удаляет что-то вне папки проекта: изменяющая команда и путь вне папки (/…, ~, $HOME, ..). */
+ const MUTV=/(^|[\s;&|(`])(rm|mv|cp|rmdir|unlink|chmod|chown|chgrp|ln|touch|mkdir|truncate|dd|tee|install|shred)(\s|$)|\bsed\s+-i|\bfind\b.*-delete|\bgit\s+(clean|reset|checkout|restore|rm|mv|stash)\b|>/;
+ const OUTP=/(^|[\s'"=:;|&(<>])(\/|~|\$HOME\b|\$\{HOME\}|\.\.(\/|\s|$|['"]))/;
+ const outsideMut=c=>{c=String(c||'');return MUTV.test(c)&&OUTP.test(c)};
+ /* Откат и «Изменения» работают там же, где шёл запуск: папка и среда сохраняются в сообщении (m.wd). */
+ const withWd=async(W,fn)=>{if(!W){envC=envC||await env();return fn()}const sd=cfg.dir,se=envC;cfg.dir=W.dir;envC={be:W.be==='termux'?'termux':'android',info:''};try{return await fn()}finally{cfg.dir=sd;envC=se}};
+ const txSh=(cmd,o)=>Term.exec(cmd,Object.assign({backend:'termux',nodiff:1,timeout:120},o||{}));
+ const sbSh=(cmd,o)=>Term.exec(cmd,Object.assign({backend:'android',nodiff:1,timeout:60},o||{}));
+ const runQ=async f=>{try{return await f()}catch(e){return{code:-1,out:'',err:String(e&&e.message||e)}}};
+ /* Копия архива в Termux. Возвращает абсолютный путь копии или null; причина и ход уходят в шаг агента через say(текст, ok). */
+ async function zipToTermux(zf,say){
+  const fail=t=>{say(t,false);return null};
+  const src=String(zf||'');
+  if(!/^kairema-work\/[^\/.][^\/]*$/.test(src))return fail('Папка архива в песочнице неверная, копия не сделана.');
+  const pr=await runQ(()=>txSh('echo termux-ok',{timeout:15}));
+  if(!(pr.code===0&&/termux-ok/.test(pr.out||'')))return fail('Termux недоступен ('+String(pr.err||'не отвечает').slice(0,140)+'). Агент работает в песочнице.');
+  const rs=await runQ(()=>txSh('H=$(cd "$HOME" 2>/dev/null && pwd -P) || { echo ERR:home; exit 0; }\nR="$H/kairema-work"\nmkdir -p "$R" 2>/dev/null || { echo ERR:nodir; exit 0; }\n[ -w "$R" ] || { echo ERR:nowrite; exit 0; }\nRP=$(cd "$R" && pwd -P) || { echo ERR:root; exit 0; }\n[ "$RP" = "$R" ] || { echo ERR:link; exit 0; }\necho "ROOT:$RP"'));
+  const rm=/ROOT:(\/.*)$/m.exec(rs.out||'');
+  if(!rm){const e=/ERR:(\w+)/.exec(rs.out||'');const why={home:'не найдена домашняя папка Termux',nodir:'нет доступа к папке $HOME/kairema-work',nowrite:'нет разрешения на запись в $HOME/kairema-work (Termux)',root:'папка $HOME/kairema-work не открывается',link:'папка kairema-work в Termux ведёт за пределы рабочей области'}[e?e[1]:''];return fail('Копия в Termux не сделана: '+(why||String(rs.err||'неизвестная ошибка'))+'. Агент работает в песочнице.')}
+  const root=rm[1].trim();
+  /* Уже скопировано раньше и копия на месте: продолжаем в ней, ничего не перезаписываем. */
+  const known=txMap()[src];
+  if(typeof known==='string'&&inRoot(known,root)){
+   const kq=await runQ(()=>txSh('[ -d '+sq(known)+' ] && P=$(cd '+sq(known)+' && pwd -P) && [ "$P" = '+sq(known)+' ] && echo HAVE'));
+   if(/HAVE/.test(kq.out||'')){say('Копия уже в Termux: '+known+'. Агент продолжает в ней.',true);return known}
+  }
+  /* Список файлов песочницы с размерами. Папка должна быть внутри домашней папки песочницы. */
+  const lst=await runQ(()=>sbSh('H2=$(cd "$HOME" && pwd -P) && S=$(cd '+dirq(src)+' && pwd -P) && case "$S" in "$H2"/kairema-work/*) ;; *) echo BAD; exit 0;; esac && cd "$S" && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
+  if(/BAD/.test(lst.out||'')||!/LISTEND/.test(lst.out||''))return fail('Архив в песочнице не найден или не читается. Агент работает в песочнице.');
+  const files=[];let total=0;
+  for(const line of String(lst.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(!mm)continue;const p=mm[2].replace(/^\.\//,'');
+   if(!p||p[0]==='/'||p.split('/').some(x=>x==='..'||TX_SKIP.indexOf(x)>=0))continue;
+   files.push({p,n:+mm[1]});total+=+mm[1]}
+  if(!files.length)return fail('В архиве нет файлов для копирования.');
+  if(total>TX_MAX)return fail('Проект больше 12 МБ (сейчас '+Math.ceil(total/1048576)+' МБ): копия в Termux заняла бы слишком долго. Агент работает в песочнице.');
+  /* Новая папка: mkdir не перезаписывает, при занятом имени берём -2, -3… Путь канонический и должен лежать в root. */
+  const nm=txName(src.slice('kairema-work/'.length));
+  const mk=await runQ(()=>txSh('R='+sq(root)+'; N='+sq(nm)+'; T="$R/$N"; i=2; while ! mkdir "$T" 2>/dev/null; do [ -e "$T" ] || { echo ERR:mk; exit 0; }; T="$R/$N-$i"; i=$((i+1)); [ "$i" -gt 999 ] && { echo ERR:many; exit 0; }; done; TP=$(cd "$T" && pwd -P) || { echo ERR:canon; exit 0; }; case "$TP" in "$R"/?*) ;; *) rmdir "$T"; echo ERR:outside; exit 0;; esac; echo "NEW:$TP"'));
+  const nmm=/NEW:(\/.*)$/m.exec(mk.out||'');
+  if(!nmm){const e=/ERR:(\w+)/.exec(mk.out||'');return fail('Не удалось создать папку в Termux ('+(e?e[1]:String(mk.err||'ошибка'))+'). Агент работает в песочнице.')}
+  const tp=nmm[1].trim();
+  if(!inRoot(tp,root))return fail('Папка копии выходит за рабочую область. Копия не сделана.');
+  /* Копирование: файлы по кускам base64 (кусок 60000 знаков, кратен 4), пачками по ~90000 знаков на один вызов Termux. */
+  const CH=60000,FLUSH=90000;
+  let buf=[],bl=0,copied=0;
+  const flush=async()=>{if(!buf.length)return;const cmd=buf.join('\n')+'\necho COPYOK';buf=[];bl=0;const q=await runQ(()=>txSh(cmd));if(!(q.code===0&&/COPYOK/.test(q.out||'')))throw new Error(String(q.err||q.out||'код '+q.code).slice(0,160))};
+  const parentOf=p=>{const i=p.lastIndexOf('/');return i<0?'.':p.slice(0,i)};
+  try{
+   for(const f of files){
+    const dst=tp+'/'+f.p,dir=tp+'/'+parentOf(f.p);
+    if(f.n===0)buf.push('mkdir -p '+sq(dir)+' && : > '+sq(dst)+' || exit 9');
+    else{
+     const tot=Math.ceil(f.n/3)*4;
+     for(let o=1,first=true;o<=tot;o+=CH,first=false){
+      const e=Math.min(tot,o+CH-1);
+      const r=await runQ(()=>sbSh('cd '+dirq(src)+' && base64 < '+sq(f.p)+" | tr -d '\\n' | cut -c "+o+'-'+e));
+      const b=String(r.out||'').replace(/\s+/g,'');
+      if(r.code!==0||b.length!==e-o+1||!/^[A-Za-z0-9+\/=]+$/.test(b))throw new Error('не удалось прочитать '+f.p);
+      buf.push((first?'mkdir -p '+sq(dir)+' && ':'')+'printf %s '+sq(b)+' | base64 -d '+(first?'>':'>>')+' '+sq(dst)+' || exit 9');
+      bl+=b.length;
+      if(bl>FLUSH){await flush();say('Копирую в Termux: '+copied+' из '+files.length+' файлов…')}
+     }
+    }
+    if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+sq(dst)+' || exit 9');
+    copied++;
+    if(bl>FLUSH){await flush();say('Копирую в Termux: '+copied+' из '+files.length+' файлов…')}
+   }
+   await flush();
+   const cnt=await runQ(()=>txSh('find '+sq(tp)+' -type f 2>/dev/null | wc -l'));
+   const got=parseInt(String(cnt.out||'').trim(),10);
+   if(got!==files.length)throw new Error('в копии '+got+' файлов вместо '+files.length);
+  }catch(e){
+   /* Копия не сложилась: убираем только папку, которую создали сами, и только внутри рабочей области. */
+   await runQ(()=>txSh('case '+sq(tp)+' in '+sq(root)+'/?*) rm -rf -- '+sq(tp)+' ;; esac'));
+   return fail('Копия в Termux не сделана ('+String(e&&e.message||e).slice(0,120)+'). Агент работает в песочнице.')
+  }
+  txSave(src,tp);
+  say('Проект скопирован в Termux: '+tp+' (файлов: '+files.length+'). Агент работает там.',true);
+  return tp;
+ }
+ const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nКогда закончишь, напиши коротко: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.'+(zipTx?' Это копия архива в Termux: путь «kairema-work/…» из сообщения об архиве означает эту папку.':'');
  /* ---- Выполнение инструментов ---- */
  const dec=b=>{const bin=atob(b.replace(/\s+/g,''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder().decode(u)};
  const enc=t=>{const u=new TextEncoder().encode(t);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
@@ -277,17 +372,20 @@ const Coder=(()=>{
    return askNet(key,title,body)}
   if(cfg.mode==='read')return{ok:0,why:'Включён режим «Только чтение»: изменять файлы и запускать команды нельзя. Предложи изменения текстом.'};
   const dng=kind==='run'&&typeof Term!=='undefined'&&Term.danger(String(a.command||''));
+  /* В Termux команда, которая меняет или удаляет что-то вне папки проекта, спрашивается всегда: и в «Полный авто», и после «всегда». */
+  const outside=kind==='run'&&!!envC&&envC.be==='termux'&&outsideMut(String(a.command||''));
   let need=1;
-  if(cfg.mode==='auto')need=!!dng;
+  if(outside)need=1;
+  else if(cfg.mode==='auto')need=!!dng;
   else if(cfg.mode==='edit')need=kind==='run'?!safeCmd(a.command):0;
   else if(kind==='run'&&safeCmd(a.command))need=0;
   else if(allow[kind]&&!dng)need=0;
   if(!need)return{ok:1};
-  const body=kind==='run'?'$ '+a.command+(dng?'\n\nВНИМАНИЕ: команда выглядит опасной.':''):(n==='edit_file'?a.path+'\n\n'+prev(a.old,a.new):n==='apply_patch'?patchPrev(a):a.path+'\n\n'+String(a.content||'').slice(0,1200)+(String(a.content||'').length>1200?'\n…':''));
+  const body=kind==='run'?'$ '+a.command+(dng?'\n\nВНИМАНИЕ: команда выглядит опасной.':'')+(outside?'\n\nВНЕ ПАПКИ ПРОЕКТА: команда меняет файлы за пределами папки проекта.':''):(n==='edit_file'?a.path+'\n\n'+prev(a.old,a.new):n==='apply_patch'?patchPrev(a):a.path+'\n\n'+String(a.content||'').slice(0,1200)+(String(a.content||'').length>1200?'\n…':''));
   Native.sync('agentNotify','Агент ждёт разрешения',(kind==='run'?'$ '+a.command:a.path)||short(n,a));
   const v=await ASK(kind==='run'?L('Выполнить команду?'):(n==='edit_file'?L('Изменить файл?'):n==='apply_patch'?L('Применить правки?'):L('Записать файл?')),body);
   if(v==='no')return{ok:0,why:'Пользователь отклонил это действие. Не повторяй его, предложи другой путь или спроси, что делать.'};
-  if(v==='always'&&!dng)allow[kind]=1;
+  if(v==='always'&&!dng&&!outside)allow[kind]=1;
   return{ok:1}}
  /* ---- Карточки шагов ---- */
  const short=(n,a)=>{const x=a.path||a.command||a.pattern||a.url||a.description||(Array.isArray(a.edits)?a.edits.length+' правок':'');return n+(x?' '+String(x).replace(/\s+/g,' ').slice(0,80):'')};
@@ -301,10 +399,10 @@ const Coder=(()=>{
   const w=document.createElement('div');w.className='cda';
   const btn=(t,fn)=>{const b=el('<button class="more-old"></button>');b.textContent=t;b.onclick=fn;w.append(b);return b};
   if(m.cp){
-   btn(L('Изменения'),async()=>{const s=sheet('<h2></h2><pre class="cdp cdd"></pre><button class="btn ghost" data-x style="width:100%;margin-top:10px"></button>');$('h2',s).textContent=L('Изменения агента');$('[data-x]',s).textContent=L('Закрыть');$('[data-x]',s).onclick=()=>s.close();const pre=$('.cdd',s);pre.textContent=L('Загружаю…');try{envC=envC||await env();const t=await changesCp(m.cp.h,m.cp.dir,1);colorDiff(pre,t||L('Изменений нет'))}catch(e){pre.textContent=e.message}});
-   btn(L('Откатить к точке')+' '+m.cp.h.slice(0,7),()=>ask(L('Откатить к точке?'),L('Файлы проекта вернутся к состоянию до этого запуска агента, новые файлы удалятся. Ваши правки после запуска тоже пропадут.'),L('Откатить'),async()=>{try{envC=envC||await env();await restoreCp(m.cp.h,m.cp.dir);toast(L('Правки откатаны'))}catch(e){toast(e.message)}}));
+   btn(L('Изменения'),async()=>{const s=sheet('<h2></h2><pre class="cdp cdd"></pre><button class="btn ghost" data-x style="width:100%;margin-top:10px"></button>');$('h2',s).textContent=L('Изменения агента');$('[data-x]',s).textContent=L('Закрыть');$('[data-x]',s).onclick=()=>s.close();const pre=$('.cdd',s);pre.textContent=L('Загружаю…');try{const t=await withWd(m.wd,()=>changesCp(m.cp.h,m.cp.dir,1));colorDiff(pre,t||L('Изменений нет'))}catch(e){pre.textContent=e.message}});
+   btn(L('Откатить к точке')+' '+m.cp.h.slice(0,7),()=>ask(L('Откатить к точке?'),L('Файлы проекта вернутся к состоянию до этого запуска агента, новые файлы удалятся. Ваши правки после запуска тоже пропадут.'),L('Откатить'),async()=>{try{await withWd(m.wd,()=>restoreCp(m.cp.h,m.cp.dir));toast(L('Правки откатаны'))}catch(e){toast(e.message)}}));
   }else{
-   const keep=new Map(mine);btn(L('Откатить правки')+' ('+keep.size+')',()=>ask(L('Откатить правки?'),L('Файлы вернутся к состоянию до этого запуска агента.'),L('Откатить'),async()=>{w.remove();envC=envC||await env();for(const[f,o]of keep){try{if(o===null)await sh('rm -f '+sq(f),{timeout:20});else await writeRaw(f,o)}catch(e){}}toast(L('Правки откатаны'))}))}
+   const keep=new Map(mine);btn(L('Откатить правки')+' ('+keep.size+')',()=>ask(L('Откатить правки?'),L('Файлы вернутся к состоянию до этого запуска агента.'),L('Откатить'),async()=>{w.remove();await withWd(m.wd,async()=>{for(const[f,o]of keep){try{if(o===null)await sh('rm -f '+sq(f),{timeout:20});else await writeRaw(f,o)}catch(e){}}});toast(L('Правки откатаны'))}))}
   d.append(w)}
 
  Hooks.on('msg:render',(d,m)=>{if(m&&((m.ag&&m.ag.length)||(m.plan&&m.plan.length)))cardsFor(d,m);if(m&&m.cp&&!$('.cda',d))actions(d,m)});
@@ -319,13 +417,15 @@ const Coder=(()=>{
   if(!Native.on){fail('Агент работает только в приложении на телефоне.');return}
   snaps=new Map();allow.edit=0;allow.run=0;
   stopped=0;allowNet.clear();askTail=Promise.resolve();
-   /* Ход с архивом: корень агента — папка архива, среда — песочница (архив лежит в файлах приложения, Termux его не видит). */
+   /* Ход с архивом: сначала корень агента — папка архива в песочнице. При «Архив: Termux» копия переносится в Termux (ниже) и становится корнем. */
    const zf=zipFolder(msgs),keepDir=cfg.dir,keepEnv=cfg.env;if(zf){cfg.dir=zf;cfg.env='sandbox';envC=null}
   window.GEN={stopped:0,stop(){stopped=1;this.stopped=1;live.forEach(h=>Native.cancel(h.id));if(curCmd)Native.cancel(curCmd);if(sheetNow)sheetNow.fin('no')}};
   if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   Native.sync('agentKeep',true);
   try{
+   if(zf&&cfg.zip==='termux'){const zs=add({k:'tool',n:'zip',h:'Архив: копия в Termux',st:'run',d:'',o:''});const tp=await zipToTermux(zf,(t,ok)=>{zs.o=t;zs.st=ok===undefined?'run':ok?'ok':'no';redraw()});if(tp){cfg.dir=tp;cfg.env='termux';envC=null;zipTx=1}}
    await env();
+   if(zf)m.wd={dir:cfg.dir,be:envC.be};
    run={m,redraw};let cpH=null;
    try{if(navigator.getBattery){const bt=await navigator.getBattery();if(bt&&!bt.charging&&bt.level<.15&&!window.__cdBat){window.__cdBat=1;toast(L('Батарея ниже 15%: долгий прогон агента может не завершиться'))}}}catch(e){}
    if(/есть: git/.test(envC.info||''))try{cpH=await checkpoint()}catch(e){}
@@ -446,7 +546,7 @@ const Coder=(()=>{
   }catch(e){
    if(stopped){m.stopped=1;m.t=m.t||'Остановлено.';mdRender(bd,m.t,m)}
    else fail('Агент остановился: '+e.message+(NETRE.test(String(e.message))?'\n\nКогда появится связь, напишите «продолжай»: агент продолжит с того места, где остановился.':''))
-  }finally{netNote=null;run=null;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{netNote=null;run=null;zipTx=0;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
  }
  /* ---- Интерфейс: кнопка в композере и окно настроек ---- */
  const fold=()=>(cfg.dir||'kairema-work');
@@ -495,6 +595,9 @@ const Coder=(()=>{
   const ck=mk(w4,'<button class="btn ghost" data-ck style="width:100%;margin-top:6px"></button>');ck.textContent=L('Проверить, где работает');
   const inf=mk(w4,'<div class="cdi2" data-i></div>');inf.textContent=L('Нажмите «Проверить», чтобы увидеть, где сейчас выполняются команды.');
   ck.onclick=async()=>{inf.textContent=L('Проверяю…');try{const e=await env(1);inf.textContent=(e.be==='termux'?'Termux':L('Песочница'))+(e.info?': '+e.info:'')}catch(x){inf.textContent=x.message}};
+  /* 4б. Архив из чата */
+  const wz=part('Архив: песочница / Termux','Что делать с zip, прикреплённым к чату. «Песочница»: архив остаётся в приложении (без git и python). «Termux»: проект копируется в $HOME/kairema-work, и агент работает там (есть git и python). Если Termux недоступен, агент вернётся в песочницу и скажет почему. Проекты больше 12 МБ в Termux не копируются.');
+  seg(mk(wz,'<div class="cdr" data-z></div>'),[['sandbox',L('Песочница')],['termux','Termux']],()=>cfg.zip==='termux'?'termux':'sandbox',v=>{cfg.zip=v});
   /* 5. Инструкции */
   const w5=part('Читать правила проекта','Если в папке есть файл KAIREMA.md, AGENTS.md или CLAUDE.md, агент прочитает его перед работой как правила проекта (стиль, как запускать тесты).');
   seg(mk(w5,'<div class="cdr" data-n></div>'),[[1,L('Да')],[0,L('Нет')]],()=>cfg.instr===0?0:1,v=>cfg.instr=v);
@@ -510,7 +613,8 @@ const Coder=(()=>{
   const off=el('<button class="btn ghost" data-off style="width:100%;margin-top:8px"></button>');off.textContent=L('Выключить агента');if(!cfg.on)off.style.display='none';
   off.onclick=()=>{cfg.on=0;save();s.close();barAnim=1;bar($('#v-api'))};
   body.after(ok);ok.after(off)}
- Hooks.on('chat:rendered',v=>bar(v));
+ i18nAdd({"Архив: песочница / Termux":"Archive: sandbox / Termux","Что делать с zip, прикреплённым к чату. «Песочница»: архив остаётся в приложении (без git и python). «Termux»: проект копируется в $HOME/kairema-work, и агент работает там (есть git и python). Если Termux недоступен, агент вернётся в песочницу и скажет почему. Проекты больше 12 МБ в Termux не копируются.":"What to do with a zip attached to the chat. \"Sandbox\": the archive stays in the app (no git or python). \"Termux\": the project is copied to $HOME/kairema-work and the agent works there (git and python available). If Termux is unavailable, the agent falls back to the sandbox and says why. Projects over 12 MB are not copied to Termux."});
+Hooks.on('chat:rendered',v=>bar(v));
  Hooks.on('settings:rendered',v=>{
   const ab=$('[data-go="about"]',v);if(!ab||$('[data-coder-s]',v))return;
   const r=el('<button class="sr" data-coder-s><span class="si c">'+ic('term')+'</span><span class="m"><b></b><small></small></span>'+ic('chevR')+'</button>');
@@ -518,4 +622,4 @@ const Coder=(()=>{
   r.onclick=panel;ab.before(r)});
  i18nAdd({"Что агенту можно делать сам":"What the agent may do on its own","Выберите, насколько самостоятельно он работает. В режиме «Полный авто» опасные команды (удаление, sudo) он всё равно подтверждает.":"Choose how independently it works. In Full auto it still asks before dangerous commands (delete, sudo).","Рабочая папка агента: в ней он читает и правит файлы. Лежит внутри Termux или песочницы приложения.":"The agent's working folder: it reads and edits files here. Lives inside Termux or the app sandbox.","Шаг — одно действие агента: прочитать файл, править, запустить команду. Больше шагов — длиннее задача, но дольше и дороже.":"A step is one action: read a file, edit, run a command. More steps handle longer tasks but cost more time and money.","Песочница встроена в приложение, но без git и python. Termux — полноценная оболочка, его нужно установить отдельно и разрешить доступ. «Авто» берёт Termux, если он готов, иначе песочницу.":"The sandbox is built in but has no git or python. Termux is a full shell: install it separately and allow access. Auto uses Termux if ready, otherwise the sandbox.","Проверить, где работает":"Check where it runs","Нажмите «Проверить», чтобы увидеть, где сейчас выполняются команды.":"Press Check to see where commands run now.","Читать правила проекта":"Read project rules","Если в папке есть файл KAIREMA.md, AGENTS.md или CLAUDE.md, агент прочитает его перед работой как правила проекта (стиль, как запускать тесты).":"If the folder has KAIREMA.md, AGENTS.md or CLAUDE.md, the agent reads it first as project rules (style, how to run tests).","Автозапуск ваших команд (хуки)":"Auto-run your commands (hooks)","Команды из файла .kairema/hooks.json запускаются сами, например проверка после каждой правки. Они идут без вопросов, поэтому включайте только для своих проектов.":"Commands from .kairema/hooks.json run by themselves, e.g. a check after every edit. They run without asking, so enable only for your own projects.","Внешние инструменты (MCP)":"External tools (MCP)","MCP подключает к агенту сторонние сервисы по ссылке: например, базу знаний, трекер задач или поиск. Нужно только если у вас есть такой сервер; иначе пропустите.":"MCP connects third-party services to the agent by link: e.g. a knowledge base, task tracker or search. Only needed if you have such a server; otherwise skip it.","Включить агента":"Turn the agent on","Модель сама читает файлы, правит код и запускает команды, пока задача не будет решена. Нужна модель, которая умеет вызывать инструменты.":"The model reads files, edits code and runs commands until the task is solved. Needs a model that can call tools.","Выкл":"Off","Вкл":"On","Хуки проекта (.kairema/hooks.json): запускают команды без вопросов, включайте только для своих проектов":"Project hooks (.kairema/hooks.json): they run commands without asking, enable only for your own projects","Применить правки?":"Apply the edits?","Открыть сайт?":"Open the site?","Вызвать инструмент MCP?":"Call the MCP tool?","Да":"Yes","Нет":"No","MCP-серверы…":"MCP servers…","Читать инструкции проекта (KAIREMA.md, AGENTS.md, CLAUDE.md)":"Read project instructions (KAIREMA.md, AGENTS.md, CLAUDE.md)","Изменения":"Changes","Изменения агента":"Agent changes","Закрыть":"Close","Загружаю…":"Loading…","Изменений нет":"No changes","Откатить к точке":"Roll back to checkpoint","Откатить к точке?":"Roll back to the checkpoint?","Файлы проекта вернутся к состоянию до этого запуска агента, новые файлы удалятся. Ваши правки после запуска тоже пропадут.":"Project files return to the state before this agent run; new files are deleted. Your own edits made since then are lost too.","Папка проекта":"Project folder","Выбрать папку…":"Choose a folder…","Выбрать эту папку":"Use this folder","Отмена":"Cancel","Папок нет":"No folders","Батарея ниже 15%: долгий прогон агента может не завершиться":"Battery below 15%: a long agent run may not finish","Агент-программист":"Coding agent","Агент":"Agent","Только чтение":"Read only","Спрашивать":"Ask first","Правки сами":"Auto-edit","Полный авто":"Full auto","Читает и ищет, ничего не меняет и не запускает":"Reads and searches only","Читает сам; каждую правку и команду показывает и ждёт разрешения":"Reads on its own; asks before every edit and command","Файлы правит сам; команды (кроме безопасных вроде ls, git status) спрашивает":"Edits files itself; asks before commands (except safe ones like ls, git status)","Правит и запускает всё сам; опасные команды (rm -r, sudo…) всё равно спрашивает":"Edits and runs everything itself; still asks for dangerous commands (rm -r, sudo…)","Отклонить":"Deny","Разрешить":"Allow","Разрешать такое до конца чата":"Allow this kind until the chat ends","Изменить файл?":"Change the file?","Записать файл?":"Write the file?","Откатить правки":"Undo changes","Откатить правки?":"Undo changes?","Откатить":"Undo","Правки откатаны":"Changes undone","Файлы вернутся к состоянию до этого запуска агента.":"Files will return to the state before this agent run.","Готово":"Done","Выключить агента":"Turn the agent off","Проверить окружение":"Check the environment","Проверяю…":"Checking…","Песочница":"Sandbox","Авто":"Auto","Лимит шагов за запрос":"Step limit per request","Где выполнять команды":"Where to run commands","Папка проекта (внутри Termux или песочницы)":"Project folder (inside Termux or the sandbox)","Модель сама читает файлы, правит код, запускает команды и повторяет, пока не заработает. Нужна модель с поддержкой вызова инструментов.":"The model reads files, edits code, runs commands and repeats until it works. Needs a model that supports tool calling.","Авто: Termux, если он установлен и разрешён, иначе песочница приложения (без git и python).":"Auto: Termux if installed and allowed, otherwise the app sandbox (no git or python).","Модель сама правит код и запускает проверки (Termux или песочница)":"The model edits code and runs checks itself (Termux or sandbox)"});
  const toggle=v=>{cfg.on=v===undefined?(cfg.on?0:1):(v?1:0);save();barAnim=1;const x=$('#v-api');if(x)bar(x)};
- return{on:()=>!!cfg.on,toggle,respond,cfg,tools:TOOLS,allTools,register,defs,toOAI,toAnth,safeCmd,rel,trunc,shrink,panel,env,MODES,get envC(){return envC},_reset(){envC=null},_net(t,b){NET_TRIES=t;NET_BASE=b}}})();
+ return{on:()=>!!cfg.on,toggle,respond,cfg,tools:TOOLS,allTools,register,defs,toOAI,toAnth,safeCmd,rel,trunc,shrink,panel,env,MODES,get envC(){return envC},_reset(){envC=null},outsideMut,txName,_net(t,b){NET_TRIES=t;NET_BASE=b}}})();
