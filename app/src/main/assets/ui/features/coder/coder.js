@@ -161,19 +161,24 @@ const Coder=(()=>{
  const outsideMut=c=>{c=String(c||'');return MUTV.test(c)&&OUTP.test(c)};
  /* Откат и «Изменения» работают там же, где шёл запуск: папка и среда сохраняются в сообщении (m.wd). */
  const withWd=async(W,fn)=>{if(!W){envC=envC||await env();return fn()}const sd=cfg.dir,se=envC;cfg.dir=W.dir;envC={be:W.be==='termux'?'termux':'android',info:''};try{return await fn()}finally{cfg.dir=sd;envC=se}};
- const txSh=(cmd,o)=>Term.exec(cmd,Object.assign({backend:'termux',nodiff:1,timeout:120},o||{}));
- const sbSh=(cmd,o)=>Term.exec(cmd,Object.assign({backend:'android',nodiff:1,timeout:60},o||{}));
+ /* Команды копии: id каждой запущенной команды помним, чтобы «Стоп» мог её отменить (0.51.1). */
+ const zipIds=new Set();
+ const zipRun=(be,cmd,t,o)=>{let id=null;return Term.exec(cmd,Object.assign({backend:be,nodiff:1,timeout:t},o||{},{onStart:x=>{id=x;zipIds.add(x)}})).finally(()=>{if(id)zipIds.delete(id)})};
+ const txSh=(cmd,o)=>zipRun('termux',cmd,120,o);
+ const sbSh=(cmd,o)=>zipRun('android',cmd,60,o);
  const runQ=async f=>{try{return await f()}catch(e){return{code:-1,out:'',err:String(e&&e.message||e)}}};
  /* Копия архива в Termux. Возвращает абсолютный путь копии или null; причина и ход уходят в шаг агента через say(текст, ok). */
  async function zipToTermux(zf,say){
-  const fail=t=>{say(t,false);return null};
+  const fail=t=>{say(stopped?'Остановлено пользователем. Копия не сделана.':t,false);return null};
   const src=String(zf||'');
   if(!/^kairema-work\/[^\/.][^\/]*$/.test(src))return fail('Папка архива в песочнице неверная, копия не сделана.');
   const pr=await runQ(()=>txSh('echo termux-ok',{timeout:15}));
+  if(stopped)return fail('');
   if(!(pr.code===0&&/termux-ok/.test(pr.out||'')))return fail('Termux недоступен ('+String(pr.err||'не отвечает').slice(0,140)+'). Агент работает в песочнице.');
   const rs=await runQ(()=>txSh('H=$(cd "$HOME" 2>/dev/null && pwd -P) || { echo ERR:home; exit 0; }\nR="$H/kairema-work"\nmkdir -p "$R" 2>/dev/null || { echo ERR:nodir; exit 0; }\n[ -w "$R" ] || { echo ERR:nowrite; exit 0; }\nRP=$(cd "$R" && pwd -P) || { echo ERR:root; exit 0; }\n[ "$RP" = "$R" ] || { echo ERR:link; exit 0; }\necho "ROOT:$RP"'));
   const rm=/ROOT:(\/.*)$/m.exec(rs.out||'');
   if(!rm){const e=/ERR:(\w+)/.exec(rs.out||'');const why={home:'не найдена домашняя папка Termux',nodir:'нет доступа к папке $HOME/kairema-work',nowrite:'нет разрешения на запись в $HOME/kairema-work (Termux)',root:'папка $HOME/kairema-work не открывается',link:'папка kairema-work в Termux ведёт за пределы рабочей области'}[e?e[1]:''];return fail('Копия в Termux не сделана: '+(why||String(rs.err||'неизвестная ошибка'))+'. Агент работает в песочнице.')}
+  if(stopped)return fail('');
   const root=rm[1].trim();
   /* Уже скопировано раньше и копия на месте: продолжаем в ней, ничего не перезаписываем. */
   const known=txMap()[src];
@@ -184,6 +189,7 @@ const Coder=(()=>{
   /* Список файлов песочницы с размерами. Папка должна быть внутри домашней папки песочницы. */
   const lst=await runQ(()=>sbSh('H2=$(cd "$HOME" && pwd -P) && S=$(cd '+dirq(src)+' && pwd -P) && case "$S" in "$H2"/kairema-work/*) ;; *) echo BAD; exit 0;; esac && cd "$S" && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
   if(/BAD/.test(lst.out||'')||!/LISTEND/.test(lst.out||''))return fail('Архив в песочнице не найден или не читается. Агент работает в песочнице.');
+  if(stopped)return fail('');
   const files=[];let total=0;
   for(const line of String(lst.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(!mm)continue;const p=mm[2].replace(/^\.\//,'');
    if(!p||p[0]==='/'||p.split('/').some(x=>x==='..'||TX_SKIP.indexOf(x)>=0))continue;
@@ -195,20 +201,23 @@ const Coder=(()=>{
   const mk=await runQ(()=>txSh('R='+sq(root)+'; N='+sq(nm)+'; T="$R/$N"; i=2; while ! mkdir "$T" 2>/dev/null; do [ -e "$T" ] || { echo ERR:mk; exit 0; }; T="$R/$N-$i"; i=$((i+1)); [ "$i" -gt 999 ] && { echo ERR:many; exit 0; }; done; TP=$(cd "$T" && pwd -P) || { echo ERR:canon; exit 0; }; case "$TP" in "$R"/?*) ;; *) rmdir "$T"; echo ERR:outside; exit 0;; esac; echo "NEW:$TP"'));
   const nmm=/NEW:(\/.*)$/m.exec(mk.out||'');
   if(!nmm){const e=/ERR:(\w+)/.exec(mk.out||'');return fail('Не удалось создать папку в Termux ('+(e?e[1]:String(mk.err||'ошибка'))+'). Агент работает в песочнице.')}
+  if(stopped)return fail('');
   const tp=nmm[1].trim();
   if(!inRoot(tp,root))return fail('Папка копии выходит за рабочую область. Копия не сделана.');
   /* Копирование: файлы по кускам base64 (кусок 60000 знаков, кратен 4), пачками по ~90000 знаков на один вызов Termux. */
   const CH=60000,FLUSH=90000;
   let buf=[],bl=0,copied=0;
-  const flush=async()=>{if(!buf.length)return;const cmd=buf.join('\n')+'\necho COPYOK';buf=[];bl=0;const q=await runQ(()=>txSh(cmd));if(!(q.code===0&&/COPYOK/.test(q.out||'')))throw new Error(String(q.err||q.out||'код '+q.code).slice(0,160))};
+  const flush=async()=>{if(stopped)throw new Error('остановлено');if(!buf.length)return;const cmd=buf.join('\n')+'\necho COPYOK';buf=[];bl=0;const q=await runQ(()=>txSh(cmd));if(!(q.code===0&&/COPYOK/.test(q.out||'')))throw new Error(String(q.err||q.out||'код '+q.code).slice(0,160))};
   const parentOf=p=>{const i=p.lastIndexOf('/');return i<0?'.':p.slice(0,i)};
   try{
    for(const f of files){
+    if(stopped)throw new Error('остановлено');
     const dst=tp+'/'+f.p,dir=tp+'/'+parentOf(f.p);
     if(f.n===0)buf.push('mkdir -p '+sq(dir)+' && : > '+sq(dst)+' || exit 9');
     else{
      const tot=Math.ceil(f.n/3)*4;
      for(let o=1,first=true;o<=tot;o+=CH,first=false){
+      if(stopped)throw new Error('остановлено');
       const e=Math.min(tot,o+CH-1);
       const r=await runQ(()=>sbSh('cd '+dirq(src)+' && base64 < '+sq(f.p)+" | tr -d '\\n' | cut -c "+o+'-'+e));
       const b=String(r.out||'').replace(/\s+/g,'');
@@ -419,11 +428,12 @@ const Coder=(()=>{
   stopped=0;allowNet.clear();askTail=Promise.resolve();
    /* Ход с архивом: сначала корень агента — папка архива в песочнице. При «Архив: Termux» копия переносится в Termux (ниже) и становится корнем. */
    const zf=zipFolder(msgs),keepDir=cfg.dir,keepEnv=cfg.env;if(zf){cfg.dir=zf;cfg.env='sandbox';envC=null}
-  window.GEN={stopped:0,stop(){stopped=1;this.stopped=1;live.forEach(h=>Native.cancel(h.id));if(curCmd)Native.cancel(curCmd);if(sheetNow)sheetNow.fin('no')}};
+  window.GEN={stopped:0,stop(){stopped=1;this.stopped=1;live.forEach(h=>Native.cancel(h.id));zipIds.forEach(id=>Native.cancel(id));if(curCmd)Native.cancel(curCmd);if(sheetNow)sheetNow.fin('no')}};
   if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   Native.sync('agentKeep',true);
   try{
    if(zf&&cfg.zip==='termux'){const zs=add({k:'tool',n:'zip',h:'Архив: копия в Termux',st:'run',d:'',o:''});const tp=await zipToTermux(zf,(t,ok)=>{zs.o=t;zs.st=ok===undefined?'run':ok?'ok':'no';redraw()});if(tp){cfg.dir=tp;cfg.env='termux';envC=null;zipTx=1}}
+   if(stopped)throw new Error('остановлено пользователем');
    await env();
    if(zf)m.wd={dir:cfg.dir,be:envC.be};
    run={m,redraw};let cpH=null;

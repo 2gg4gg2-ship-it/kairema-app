@@ -17,7 +17,7 @@ UI_DIR=../../app/src/main/assets/ui/ node menu.test.js
 ```
 Playwright (Chromium), без jsdom: `python3 -I docs/tests/ui020.test.py` и `python3 -I docs/tests/ui021.test.py` (0.23: роли и «/», сжатие, ветки, диффы и откат).
 
-Тест 0.51.0: `python3 -I docs/tests/zip051.test.py` (Playwright, настоящий bash для песочницы и для Termux): переключатель архива, копия в `$HOME/kairema-work`, суффикс -2, откат на песочницу с причиной, симлинк наружу, лимит 12 МБ, подтверждение команд вне папки проекта. Тесты Kotlin (`ZipTextTest`, zip-slip и лимиты объёма) запускаются `sh docs/tests/kotlin_local.sh`.
+Тест 0.51.0: `python3 -I docs/tests/zip051.test.py` (Playwright, настоящий bash для песочницы и для Termux): переключатель архива, копия в `$HOME/kairema-work`, суффикс -2, откат на песочницу с причиной, симлинк наружу, лимит 12 МБ, подтверждение команд вне папки проекта, «Стоп» во время копии (0.51.1, проверка 11). Тесты Kotlin (`ZipTextTest`, zip-slip и лимиты объёма) запускаются `sh docs/tests/kotlin_local.sh`.
 
 Тест 0.50.0: `python3 -I docs/tests/zip048.test.py` (Playwright): ход с zip идёт в песочнице, корень агента — папка архива, после хода настройки среды и папки возвращаются.
 

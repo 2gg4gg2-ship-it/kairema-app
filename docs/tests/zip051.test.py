@@ -2,7 +2,7 @@
 и как Termux (отдельный $HOME). Модель идёт по сценарию. Проверяется: переключатель «Архив: песочница / Termux»
 (по умолчанию песочница), копия проекта в $HOME/kairema-work/<имя>, корень агента = копия, служебные папки не копируются,
 занятое имя не перезаписывается (суффикс -2), повтор хода продолжает в копии, откат Termux (податливый путь), откат на песочницу
-с причиной (Termux недоступен, нет записи, симлинк ведёт наружу, проект больше 12 МБ), команды вне папки проекта спрашиваются.
+с причиной (Termux недоступен, нет записи, симлинк ведёт наружу, проект больше 12 МБ), команды вне папки проекта спрашиваются, «Стоп» во время копии отменяет её (0.51.1).
 Запуск: python3 -I docs/tests/zip051.test.py  (нужны Chromium, bash, git для контрольных точек)"""
 import os, json, subprocess, tempfile, shutil, hashlib
 from playwright.sync_api import sync_playwright
@@ -52,11 +52,13 @@ if (window === window.top) {
  localStorage.setItem('kact','p1');
  window.__script=[]; window.__n=0;
  const back=(id,r)=>{if(r.err){KairemaNative.done(id,r.err);return}KairemaNative.chunk(id,r.out+'\n\u0001exit:'+r.code);KairemaNative.done(id,null)};
- window.KairemaBridge = {hasKey:()=>true,cancel(){},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',setOrientation(){},agentKeep(){},agentNotify(){},
+ const pend={};
+ const bk=(id,cmd,kind)=>{pend[id]=1;if(kind==='termux'){window.__tn=(window.__tn||0)+1;if(window.__tn===window.__stopAt){window.__stopAt=0;setTimeout(()=>window.GEN&&window.GEN.stop(),0)}}setTimeout(()=>{if(pend[id]!==1)return;window.hostBash(kind,cmd).then(j=>{if(pend[id]!==1)return;delete pend[id];back(id,JSON.parse(j))})},kind==='termux'?(window.__slow||0):0)};
+ window.KairemaBridge = {hasKey:()=>true,cancel(id){if(pend[id]===1){pend[id]=2;KairemaNative.chunk(id,'\n[остановлено в Kairema]\n\u0001exit:137');KairemaNative.done(id,null)}},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',setOrientation(){},agentKeep(){},agentNotify(){},
   chat(id,prov,msgs){const t=window.__script.shift()||{text:'(сценарий кончился)'};
    setTimeout(()=>{if(t.text)KairemaNative.chunk(id,t.text);if(t.calls)KairemaNative.chunk(id,'\u0004'+JSON.stringify(t.calls.map(c=>({id:'c'+(++window.__n),name:c.name,args:JSON.stringify(c.args)}))));KairemaNative.done(id,null)},5)},
-  shell(id,cmd){window.hostBash('shell',cmd).then(j=>back(id,JSON.parse(j)))},
-  termux(id,cmd){window.hostBash('termux',cmd).then(j=>back(id,JSON.parse(j)))}};
+  shell(id,cmd){bk(id,cmd,'shell')},
+  termux(id,cmd){bk(id,cmd,'termux')}};
 }
 """
 RUN = """async(a)=>{Coder.cfg.env='auto';Coder.cfg.dir='kairema-work';Coder.cfg.zip=a.zip;Coder.cfg.mode=a.mode||'auto';Coder.cfg.steps=10;Coder._reset();
@@ -185,6 +187,22 @@ with sync_playwright() as p:
     z10 = zipstep(r10)
     check('проект больше 12 МБ: откат на песочницу с причиной', z10 is not None and z10['st']=='no' and '12 МБ' in z10['o'], z10)
     check('проект больше 12 МБ: в Termux ничего не создано', not os.path.exists(TH+'/kairema-work/big'))
+    # 11. «Стоп» во время копирования (0.51.1): копия отменяется, папка убирается, модель не вызывается
+    make_project('st')
+    n11 = len(CALLS)
+    pg.evaluate("window.__slow=300; window.__tn=0; window.__stopAt=4; window.__r11=undefined")
+    pg.evaluate("(a)=>{(%s)(a).then(r=>{window.__r11=r})}" % RUN, {'zip':'termux','folder':'kairema-work/st','script':[{'text':'НЕ ДОЛЖНО'}]})
+    pg.wait_for_function("window.__r11!==undefined", timeout=20000)
+    pg.evaluate("window.__slow=0")
+    r11 = pg.evaluate("window.__r11")
+    z11 = zipstep(r11)
+    check('«Стоп» во время копии: ход завершился без ответа модели', r11 is not None and r11['t'].strip()=='Остановлено.', r11)
+    check('«Стоп» во время копии: шаг копии отмечен остановленным', z11 is not None and z11['st']=='no' and 'Остановлено' in z11['o'], z11)
+    check('«Стоп» во время копии: ход модели не запущен', pg.evaluate("window.__script.length")==1)
+    tc11 = [c for c in CALLS[n11:] if c['b']=='termux']
+    check('«Стоп» во время копии: копирование не продолжилось (последний вызов Termux — уборка папки)', bool(tc11) and 'rm -rf' in tc11[-1]['cmd'] and not any('wc -l' in c['cmd'] for c in tc11), [c['cmd'][:60] for c in tc11[-3:]])
+    check('«Стоп» во время копии: неполная папка в Termux убрана', not os.path.exists(os.path.realpath(TH)+'/kairema-work/st'))
+    check('«Стоп» во время копии: среда и папка прежние', pg.evaluate("Coder.cfg.env")=='auto' and pg.evaluate("Coder.cfg.dir")=='kairema-work')
     check('нет ошибок страницы', not errs, errs)
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
