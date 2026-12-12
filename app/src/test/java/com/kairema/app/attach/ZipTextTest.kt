@@ -137,4 +137,36 @@ class ZipTextTest {
         assertFalse(t.contains("SECRET_TEXT_123"))
         assertFalse(t.contains("СОДЕРЖИМОЕ"))
     }
+    @Test fun unpackFileCountsSkippedServiceFolders() {
+        val dir = Files.createTempDirectory("ziptest3").toFile()
+        val zf = File(dir, "p.zip")
+        zf.writeBytes(
+            zip(
+                "src/A.kt" to "a".toByteArray(),
+                "node_modules/x/i.js" to "x".toByteArray(),
+                "node_modules/y/j.js" to "y".toByteArray(),
+                ".git/HEAD" to "ref".toByteArray()
+            )
+        )
+        val r = ZipText.unpackFile(zf, File(dir, "out"))
+        assertEquals(1, r.files)
+        assertEquals(mapOf("node_modules" to 2, ".git" to 1), r.skipped)
+        assertFalse(r.stopped)
+        assertTrue(File(dir, "out/src/A.kt").isFile)
+        assertFalse(File(dir, "out/node_modules").exists())
+    }
+
+    @Test fun workspaceTextShowsStructureButNoFileContent() {
+        val dir = Files.createTempDirectory("ziptest4").toFile()
+        val zf = File(dir, "q.zip")
+        zf.writeBytes(zip("src/Main.kt" to "SECRET_CODE_42".toByteArray(), "README.md" to "hi".toByteArray()))
+        val folder = File(dir, "out")
+        val r = ZipText.unpackFile(zf, folder)
+        val t = ZipText.workspaceText("q.zip", "kairema-work/q", folder, r)
+        assertTrue(t.contains("ПАПКА АГЕНТА: «kairema-work/q»"))
+        assertTrue(t.contains("Файлов: 2"))
+        assertTrue(t.contains("src/ (1 файлов)"))
+        assertTrue(t.contains("Main.kt"))
+        assertFalse(t.contains("SECRET_CODE_42"))
+    }
 }

@@ -735,7 +735,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                 )
                 .build()
             url.contains("firecrawl.dev") -> Request.Builder()
-                .url("https://api.firecrawl.dev/v1/search")
+                .url("https://api.firecrawl.dev/v2/search")
                 .header("Authorization", "Bearer $key")
                 .post(JSONObject().put("query", query).put("limit", n).toString().toRequestBody(json))
                 .build()

@@ -1,9 +1,12 @@
 package com.kairema.app.attach
 
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.zip.ZipInputStream
@@ -18,8 +21,8 @@ data class ZipLimits(
     val maxFileBytes: Int = 400 * 1024,
     val maxTotalBytes: Long = 8L * 1024 * 1024,
     val maxTextChars: Int = 1_500_000,
-    /** Размер самого архива, который принимаем (как в песочнице Claude). */
-    val maxZipBytes: Long = 30L * 1024 * 1024,
+    /** Размер самого архива, который принимаем. Архив пишется на диск потоком, в памяти целиком не держится. */
+    val maxZipBytes: Long = 120L * 1024 * 1024,
     /** Распаковка в папку агента: файлов и общий объём. */
     val maxUnpackEntries: Int = 5000,
     val maxUnpackFileBytes: Long = 20L * 1024 * 1024,
@@ -112,19 +115,48 @@ object ZipText {
         return base.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").trim().take(60).ifBlank { "archive" }
     }
 
-    /** Распаковка в папку dest. Пути с «..» и абсолютные пропускаются (защита от выхода за папку). Возвращает число файлов. */
-    fun unpack(zip: ByteArray, dest: File, lim: ZipLimits = ZipLimits()): Int {
+    /** Итоги распаковки: что сохранено, что пропущено и почему. */
+    data class UnpackResult(
+        val files: Int,
+        val bytes: Long,
+        /** Служебные папки (node_modules, .git и т.д.) и число записей в каждой. Они не распаковываются. */
+        val skipped: Map<String, Int>,
+        /** Файлов больше maxUnpackFileBytes. */
+        val tooBig: Int,
+        /** Сработал лимит записей или общего объёма: часть архива не распакована. */
+        val stopped: Boolean,
+    )
+
+    /** Распаковка в папку dest из байтов. Пути с «..» и абсолютные пропускаются. Возвращает число файлов. */
+    fun unpack(zip: ByteArray, dest: File, lim: ZipLimits = ZipLimits()): Int =
+        unpackStream(ByteArrayInputStream(zip), dest, lim).files
+
+    /** Распаковка архива из файла: архив не читается в память целиком. Так распаковываются zip из телефона. */
+    fun unpackFile(zip: File, dest: File, lim: ZipLimits = ZipLimits()): UnpackResult =
+        FileInputStream(zip).use { unpackStream(it, dest, lim) }
+
+    private fun unpackStream(input: InputStream, dest: File, lim: ZipLimits): UnpackResult {
         val root = dest.apply { mkdirs() }.canonicalFile
         var files = 0
         var entries = 0
         var total = 0L
-        ZipInputStream(ByteArrayInputStream(zip)).use { zin ->
+        var tooBig = 0
+        var stopped = false
+        val skipped = LinkedHashMap<String, Int>()
+        ZipInputStream(BufferedInputStream(input)).use { zin ->
             while (true) {
                 val e = zin.nextEntry ?: break
                 entries++
-                if (entries > lim.maxUnpackEntries) break
+                if (entries > lim.maxUnpackEntries) {
+                    stopped = true
+                    break
+                }
                 val rel = safeRel(e.name) ?: continue
-                if (rel.split('/').any { it in SKIP_DIRS }) continue
+                val service = rel.split('/').firstOrNull { it in SKIP_DIRS }
+                if (service != null) {
+                    skipped[service] = (skipped[service] ?: 0) + 1
+                    continue
+                }
                 val out = File(root, rel).canonicalFile
                 if (!out.path.startsWith(root.path + File.separator)) continue
                 if (e.isDirectory) {
@@ -133,17 +165,79 @@ object ZipText {
                 }
                 out.parentFile?.mkdirs()
                 val room = minOf(lim.maxUnpackFileBytes, lim.maxUnpackBytes - total)
-                if (room <= 0) break
+                if (room <= 0) {
+                    stopped = true
+                    break
+                }
                 val n = copyLimited(zin, out, room)
                 if (n < 0) {
                     out.delete()
+                    tooBig++
                     continue
                 }
                 total += n
                 files++
             }
         }
-        return files
+        return UnpackResult(files, total, skipped, tooBig, stopped)
+    }
+
+    /**
+     * Текст для модели про архив, распакованный в папку агента: что распаковано, что пропущено и структура.
+     * Содержимое файлов сюда не входит: модель открывает нужные файлы инструментами агента.
+     */
+    fun workspaceText(name: String, folder: String, dir: File, r: UnpackResult, maxLines: Int = 120): String {
+        val sb = StringBuilder()
+        sb.append("АРХИВ «").append(name).append("» распакован в папку агента.\n")
+        sb.append("ПАПКА АГЕНТА: «").append(folder).append("». Это корень архива: пути в инструментах ")
+            .append("(list_dir, read_file, search) считаются от неё, например src/Main.kt, а для корня путь «.».\n")
+        sb.append("Файлов: ").append(r.files).append(", размер ").append(sizeText(r.bytes)).append('.')
+        if (r.skipped.isNotEmpty()) {
+            sb.append(" Служебные папки не распакованы: ")
+                .append(r.skipped.entries.joinToString(", ") { "${it.key} (${it.value} записей)" }).append('.')
+        }
+        if (r.tooBig > 0) sb.append(" Слишком большие файлы пропущены: ").append(r.tooBig).append('.')
+        if (r.stopped) sb.append(" Достигнут лимит распаковки: часть архива не попала в папку.")
+        sb.append("\n\nСТРУКТУРА:\n").append(overview(dir, maxLines))
+        sb.append("\nФайлы в сообщение не вставлены. Открывай их инструментами: list_dir для папок, ")
+            .append("read_file с диапазоном start/end для больших файлов, search для поиска по всему архиву.\n")
+        return sb.toString()
+    }
+
+    /** Дерево распакованной папки: папки с числом файлов (до 3 уровней), файлы первых двух уровней. Не больше maxLines строк. */
+    fun overview(root: File, maxLines: Int = 120): String {
+        val out = StringBuilder()
+        var lines = 0
+        var cut = false
+        fun walk(dir: File, depth: Int) {
+            val kids = dir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })) ?: return
+            for (k in kids) {
+                if (lines >= maxLines) {
+                    cut = true
+                    return
+                }
+                val ind = "  ".repeat(depth)
+                if (k.isDirectory) {
+                    out.append(ind).append(k.name).append("/ (").append(countFiles(k)).append(" файлов)\n")
+                    lines++
+                    if (depth < 2) walk(k, depth + 1)
+                } else if (depth <= 1) {
+                    out.append(ind).append(k.name).append(" (").append(sizeText(k.length())).append(")\n")
+                    lines++
+                }
+            }
+        }
+        walk(root, 0)
+        if (cut) out.append("…список обрезан: открывай папки инструментом list_dir\n")
+        return out.toString()
+    }
+
+    private fun countFiles(dir: File): Int = dir.walkTopDown().count { it.isFile }
+
+    private fun sizeText(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes Б"
+        bytes < 1024L * 1024 -> "${(bytes + 512) / 1024} КБ"
+        else -> "${bytes / (1024L * 1024)},${(bytes % (1024L * 1024)) * 10 / (1024L * 1024)} МБ"
     }
 
     private fun safeRel(name: String): String? {

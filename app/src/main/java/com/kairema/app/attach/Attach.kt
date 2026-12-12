@@ -18,6 +18,7 @@ import com.kairema.app.bridge.Guard
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -132,8 +133,12 @@ class Attach(private val act: Activity, private val web: WebView) {
             return
         }
         val zipLike = name.endsWith(".zip", ignoreCase = true) || mime.contains("zip", ignoreCase = true)
-        val cap = if (zipLike) ZipLimits().maxZipBytes else MAX_BYTES
-        val capText = if (zipLike) "30 МБ" else "20 МБ"
+        if (zipLike) {
+            zipToWorkspace(id, name, u)
+            return
+        }
+        val cap = MAX_BYTES
+        val capText = "20 МБ"
         val size = sizeOf(u)
         if (size > cap) {
             send(id, JSONObject().put("n", name).put("err", "файл больше $capText"))
@@ -141,13 +146,6 @@ class Attach(private val act: Activity, private val web: WebView) {
         }
         val bytes = readLimited(u, cap) ?: run {
             send(id, JSONObject().put("n", name).put("err", "файл больше $capText"))
-            return
-        }
-        // Архив: распаковываем в папку агента и даём модели текст (список файлов и тексты).
-        if (zipLike) {
-            val folder = unpackToWorkspace(name, bytes)
-            // Если архив распакован в папку агента, в сообщение идёт только список: файлы агент читает сам (без лимита текста в запросе)
-            sendBytes(id, name, "text/plain", "", ZipText.toText(name, bytes, folder, withContent = folder == null).toByteArray(Charsets.UTF_8))
             return
         }
         val pdf = mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)
@@ -163,14 +161,73 @@ class Attach(private val act: Activity, private val web: WebView) {
         sendBytes(id, name, if (pdf) "application/pdf" else mime, key, bytes)
     }
 
-    /** Распаковать архив в папку агента (filesDir/work/kairema-work/имя). Возвращает путь относительно домашней папки агента или null. */
-    private fun unpackToWorkspace(name: String, bytes: ByteArray): String? = try {
+    /**
+     * Архив (zip): копируем во временный файл потоком (в памяти целиком не держим) и распаковываем в папку агента.
+     * В чат уходит только описание: что распаковано, структура и правила работы. Файлы модель читает инструментами агента.
+     * Служебные папки (node_modules, .git, build…) не распаковываются, поэтому большой проект проходит без обрезки zip.
+     */
+    private fun zipToWorkspace(id: String, name: String, u: Uri) {
+        val tmp = File(act.cacheDir, "zip-" + System.nanoTime() + ".zip")
+        try {
+            val size = copyLimitedToFile(u, tmp, ZipLimits().maxZipBytes)
+            if (size < 0) {
+                send(id, JSONObject().put("n", name).put("err", "архив больше 120 МБ"))
+                return
+            }
+            if (!isZipHeader(tmp)) {
+                send(id, JSONObject().put("n", name).put("err", "это не zip-архив или он повреждён"))
+                return
+            }
+            val done = unpackToWorkspace(name, tmp)
+            val text = if (done == null) {
+                "Архив «$name» не удалось распаковать на телефоне. Содержимое архива не передано: " +
+                    "скажи пользователю, что архив не открылся, и попроси прислать его ещё раз."
+            } else {
+                ZipText.workspaceText(name, done.first, done.second, done.third)
+            }
+            sendBytes(id, name, "text/plain", "", text.toByteArray(Charsets.UTF_8))
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Копия содержимого в файл, но не больше cap байт; -1, если больше. */
+    private fun copyLimitedToFile(u: Uri, dst: File, cap: Long): Long {
+        val ins = act.contentResolver.openInputStream(u) ?: return -1L
+        return ins.use { src ->
+            FileOutputStream(dst).use { out ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = src.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > cap) return -1L
+                    out.write(buf, 0, n)
+                }
+                total
+            }
+        }
+    }
+
+    /** Настоящий zip начинается с «PK». */
+    private fun isZipHeader(f: File): Boolean = try {
+        f.inputStream().use { ins ->
+            val b = ByteArray(2)
+            ins.read(b) == 2 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte()
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Распаковать архив (файл) в папку агента: filesDir/work/kairema-work/имя. Возвращает путь (от HOME агента), папку и итоги; null при ошибке. */
+    private fun unpackToWorkspace(name: String, zip: File): Triple<String, File, ZipText.UnpackResult>? = try {
         val root = File(act.filesDir, "work/kairema-work")
         val base = ZipText.folderName(name)
         var dir = File(root, base)
         if (dir.exists()) dir = File(root, base + "-" + (System.currentTimeMillis() % 100000))
-        ZipText.unpack(bytes, dir)
-        "kairema-work/" + dir.name
+        val r = ZipText.unpackFile(zip, dir)
+        Triple("kairema-work/" + dir.name, dir, r)
     } catch (_: Exception) {
         null
     }

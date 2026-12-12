@@ -128,6 +128,8 @@ const Coder=(()=>{
   return b};
  /* ---- Среда выполнения ---- */
  let envC=null;
+  /* Папка распакованного архива (ПАПКА АГЕНТА в сообщении с zip): самый новый архив в чате. Пусто, если архивов нет. */
+  const zipFolder=msgs=>{for(let i=(msgs||[]).length-1;i>=0;i--){const x=msgs[i];if(x&&x.r==='u'){const a=(x.parts||[]).find(p=>p&&p.agent);if(a)return String(a.agent)}}return ''};
  const sh=async(cmd,o={},dd)=>{if(typeof Term==='undefined')return{code:-1,out:'',err:'терминал недоступен'};const be=envC&&envC.be||'android';return Term.exec('mkdir -p '+dirq(dd)+' && cd '+dirq(dd)+' || exit 1\n'+cmd,Object.assign({backend:be,nodiff:1},o))};
  const shRaw=async(cmd,o={})=>{if(typeof Term==='undefined')return{code:-1,out:'',err:'терминал недоступен'};const be=envC&&envC.be||'android';return Term.exec(cmd,Object.assign({backend:be,nodiff:1},o))};
  async function env(force){
@@ -317,6 +319,8 @@ const Coder=(()=>{
   if(!Native.on){fail('Агент работает только в приложении на телефоне.');return}
   snaps=new Map();allow.edit=0;allow.run=0;
   stopped=0;allowNet.clear();askTail=Promise.resolve();
+   /* Ход с архивом: корень агента — папка архива, среда — песочница (архив лежит в файлах приложения, Termux его не видит). */
+   const zf=zipFolder(msgs),keepDir=cfg.dir,keepEnv=cfg.env;if(zf){cfg.dir=zf;cfg.env='sandbox';envC=null}
   window.GEN={stopped:0,stop(){stopped=1;this.stopped=1;live.forEach(h=>Native.cancel(h.id));if(curCmd)Native.cancel(curCmd);if(sheetNow)sheetNow.fin('no')}};
   if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   Native.sync('agentKeep',true);
@@ -442,7 +446,7 @@ const Coder=(()=>{
   }catch(e){
    if(stopped){m.stopped=1;m.t=m.t||'Остановлено.';mdRender(bd,m.t,m)}
    else fail('Агент остановился: '+e.message+(NETRE.test(String(e.message))?'\n\nКогда появится связь, напишите «продолжай»: агент продолжит с того места, где остановился.':''))
-  }finally{netNote=null;run=null;Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{netNote=null;run=null;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
  }
  /* ---- Интерфейс: кнопка в композере и окно настроек ---- */
  const fold=()=>(cfg.dir||'kairema-work');

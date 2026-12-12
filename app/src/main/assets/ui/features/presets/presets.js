@@ -35,7 +35,7 @@ const PRESETS_SEARCH=[
  {id:'serper',n:'Serper',u:'https://google.serper.dev/search',k:'serper.dev',t:'Результаты Google'},
  {id:'exa',n:'Exa',u:'https://api.exa.ai/search',k:'dashboard.exa.ai'},
  {id:'you',n:'You.com',u:'https://ydc-index.io/v1/search',k:'you.com/platform'},
- {id:'firecrawl',n:'Firecrawl',u:'https://api.firecrawl.dev/v1/search',k:'firecrawl.dev'},
+ {id:'firecrawl',n:'Firecrawl',u:'https://api.firecrawl.dev/v2/search',k:'firecrawl.dev'},
  {id:'keirosearch',n:'Keiro (поиск)',u:'https://api.keirolabs.cloud/api/v2/search/lite',k:'keirolabs.cloud',t:'Есть дневной лимит без ключа'}];
 const Presets=(()=>{
  const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
