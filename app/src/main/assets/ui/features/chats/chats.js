@@ -36,6 +36,7 @@ Chx.ser=(m,local)=>{
  if(Array.isArray(m.ag)&&m.ag.length)o.ag=m.ag.slice(-60).map(s=>({k:s.k,t:s.t?String(s.t).slice(0,300):undefined,n:s.n,h:s.h?String(s.h).slice(0,120):undefined,st:s.st==='run'?'err':s.st,o:s.o?String(s.o).slice(0,300):undefined}));
  if(Array.isArray(m.plan)&&m.plan.length)o.plan=m.plan.slice(0,30).map(p=>({t:String(p.t||'').slice(0,160),s:p.s}));
  if(m.cp&&typeof m.cp.h==='string')o.cp={h:m.cp.h,dir:String(m.cp.dir||'')};
+ if(m.stopped)o.stopped=1;
  if(m.wd&&typeof m.wd.dir==='string')o.wd={dir:String(m.wd.dir).slice(0,300),be:m.wd.be==='termux'?'termux':'android'};
  if(ps.length)o.parts=ps;
  if(nn.length)o.n=nn;
@@ -45,6 +46,7 @@ Chx.hyd=o=>{
  const m={r:o.r==='a'?'a':'u',t:String(o.t||'')};
  if(o.q!=null)m.q=o.q;
  if(o.err)m.err=1;
+ if(o.stopped)m.stopped=1;
  if(Array.isArray(o.src)&&o.src.length)m.src=o.src.filter(z=>z&&typeof z.url==='string').slice(0,5);
  if(o.serr)m.serr=String(o.serr);
  if(o.x&&typeof o.x==='object'){const x={};if(typeof o.x.cx==='string')x.cx=o.x.cx.slice(0,8000);if(Array.isArray(o.x.vs)&&o.x.vs.length>1){x.vs=o.x.vs.slice(0,8).filter(v=>v&&typeof v.t==='string').map(v=>({t:v.t,src:Array.isArray(v.src)?v.src.slice(0,5):undefined,serr:v.serr,cost:v.cost}));x.vi=Math.max(0,Math.min(x.vs.length-1,+o.x.vi||0))}if(x.cx||(x.vs&&x.vs.length>1))m.x=x}

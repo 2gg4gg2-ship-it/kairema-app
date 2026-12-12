@@ -149,6 +149,9 @@ const Coder=(()=>{
     число файлов проверяется. Служебные папки не копируются. Любой сбой: песочница, причина в шаге агента. */
  const TX_MAX=12*1024*1024,TX_SKIP=['.git','node_modules','build','.gradle','.idea','__pycache__','.venv','venv'];
  const TX_KEY='kairema.coder.zipcopy.v1';
+ const TX_RS='kairema.coder.zipresume.v1';
+ const rsMap=()=>{try{const o=JSON.parse(localStorage.getItem(TX_RS)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}};
+ const rsSave=(k,v)=>{try{const o=rsMap();if(v)o[k]=v;else delete o[k];const ks=Object.keys(o);if(ks.length>20)delete o[ks[0]];localStorage.setItem(TX_RS,JSON.stringify(o))}catch(e){}};
  let zipTx=0;
  const txMap=()=>{try{const o=JSON.parse(localStorage.getItem(TX_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}};
  const txSave=(k,v)=>{try{const o=txMap();o[k]=v;const ks=Object.keys(o);if(ks.length>50)delete o[ks[0]];localStorage.setItem(TX_KEY,JSON.stringify(o))}catch(e){}};
@@ -169,7 +172,8 @@ const Coder=(()=>{
  const runQ=async f=>{try{return await f()}catch(e){return{code:-1,out:'',err:String(e&&e.message||e)}}};
  /* Копия архива в Termux. Возвращает абсолютный путь копии или null; причина и ход уходят в шаг агента через say(текст, ok). */
  async function zipToTermux(zf,say){
-  const fail=t=>{say(stopped?'Остановлено пользователем. Копия не сделана.':t,false);return null};
+  let keep='';
+  const fail=t=>{say(stopped?'Остановлено пользователем.'+(keep?' '+keep:' Копия не сделана.'):t,false);return null};
   const src=String(zf||'');
   if(!/^kairema-work\/[^\/.][^\/]*$/.test(src))return fail('Папка архива в песочнице неверная, копия не сделана.');
   const pr=await runQ(()=>txSh('echo termux-ok',{timeout:15}));
@@ -196,14 +200,29 @@ const Coder=(()=>{
    files.push({p,n:+mm[1]});total+=+mm[1]}
   if(!files.length)return fail('В архиве нет файлов для копирования.');
   if(total>TX_MAX)return fail('Проект больше 12 МБ (сейчас '+Math.ceil(total/1048576)+' МБ): копия в Termux заняла бы слишком долго. Агент работает в песочнице.');
+  /* Прерванная копия (0.52.0): папка остаётся точкой сохранения. Файлы, у которых размер совпадает с архивом, не копируются заново. */
+  const rz=rsMap()[src];
+  let tp=null;const skip=new Set();
+  if(rz&&typeof rz.tp==='string'&&inRoot(rz.tp,root)&&rz.total===files.length){
+   const sz=await runQ(()=>txSh('[ -d '+sq(rz.tp)+' ] && P=$(cd '+sq(rz.tp)+' && pwd -P) && [ "$P" = '+sq(rz.tp)+' ] && cd "$P" && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
+   if(/LISTEND/.test(sz.out||'')){
+    const have={};for(const line of String(sz.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(mm)have[mm[2].replace(/^\.\//,'')]=+mm[1]}
+    for(const f of files)if(have[f.p]===f.n)skip.add(f.p);
+    tp=rz.tp;say('Продолжаю прерванную копию: готово '+skip.size+' из '+files.length+' файлов.')}
+  }
+  if(stopped)return fail('');
+  if(!tp){
   /* Новая папка: mkdir не перезаписывает, при занятом имени берём -2, -3… Путь канонический и должен лежать в root. */
   const nm=txName(src.slice('kairema-work/'.length));
   const mk=await runQ(()=>txSh('R='+sq(root)+'; N='+sq(nm)+'; T="$R/$N"; i=2; while ! mkdir "$T" 2>/dev/null; do [ -e "$T" ] || { echo ERR:mk; exit 0; }; T="$R/$N-$i"; i=$((i+1)); [ "$i" -gt 999 ] && { echo ERR:many; exit 0; }; done; TP=$(cd "$T" && pwd -P) || { echo ERR:canon; exit 0; }; case "$TP" in "$R"/?*) ;; *) rmdir "$T"; echo ERR:outside; exit 0;; esac; echo "NEW:$TP"'));
   const nmm=/NEW:(\/.*)$/m.exec(mk.out||'');
   if(!nmm){const e=/ERR:(\w+)/.exec(mk.out||'');return fail('Не удалось создать папку в Termux ('+(e?e[1]:String(mk.err||'ошибка'))+'). Агент работает в песочнице.')}
   if(stopped)return fail('');
-  const tp=nmm[1].trim();
+  tp=nmm[1].trim();
   if(!inRoot(tp,root))return fail('Папка копии выходит за рабочую область. Копия не сделана.');
+  }
+  rsSave(src,{tp,root,total:files.length});
+  keep='Папка сохранена: при следующем ходе с этим архивом копия продолжится.';
   /* Копирование: файлы по кускам base64 (кусок 60000 знаков, кратен 4), пачками по ~90000 знаков на один вызов Termux. */
   const CH=60000,FLUSH=90000;
   let buf=[],bl=0,copied=0;
@@ -213,6 +232,7 @@ const Coder=(()=>{
    for(const f of files){
     if(stopped)throw new Error('остановлено');
     const dst=tp+'/'+f.p,dir=tp+'/'+parentOf(f.p);
+    if(skip.has(f.p)){if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+sq(dst)+' || exit 9');copied++;continue}
     if(f.n===0)buf.push('mkdir -p '+sq(dir)+' && : > '+sq(dst)+' || exit 9');
     else{
      const tot=Math.ceil(f.n/3)*4;
@@ -232,18 +252,21 @@ const Coder=(()=>{
     if(bl>FLUSH){await flush();say('Копирую в Termux: '+copied+' из '+files.length+' файлов…')}
    }
    await flush();
-   const cnt=await runQ(()=>txSh('find '+sq(tp)+' -type f 2>/dev/null | wc -l'));
-   const got=parseInt(String(cnt.out||'').trim(),10);
-   if(got!==files.length)throw new Error('в копии '+got+' файлов вместо '+files.length);
+   const cnt=await runQ(()=>txSh('cd '+sq(tp)+' && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
+   if(!/LISTEND/.test(cnt.out||''))throw new Error('не удалось проверить копию');
+   const have={};for(const line of String(cnt.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(mm)have[mm[2].replace(/^\.\//,'')]=+mm[1]}
+   const bad=files.filter(f=>have[f.p]!==f.n);
+   if(bad.length)throw new Error('в копии не сходится размер файла: '+bad[0].p);
   }catch(e){
-   /* Копия не сложилась: убираем только папку, которую создали сами, и только внутри рабочей области. */
-   await runQ(()=>txSh('case '+sq(tp)+' in '+sq(root)+'/?*) rm -rf -- '+sq(tp)+' ;; esac'));
+   /* Папку не удаляем: это точка сохранения. Следующий ход с этим архивом продолжит копию с этого места. */
    return fail('Копия в Termux не сделана ('+String(e&&e.message||e).slice(0,120)+'). Агент работает в песочнице.')
   }
+  rsSave(src,null);
   txSave(src,tp);
   say('Проект скопирован в Termux: '+tp+' (файлов: '+files.length+'). Агент работает там.',true);
   return tp;
  }
+ const CONT_NOTE='\n\n[ПРОДОЛЖЕНИЕ] Предыдущий ход пользователь остановил на точке сохранения (журнал его шагов есть в истории). Если пользователь просит продолжить, продолжай с той же точки: не повторяй выполненные шаги, не начинай заново, сначала проверь текущее состояние файлов. Если просит другое, делай другое.';
  const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nКогда закончишь, напиши коротко: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.'+(zipTx?' Это копия архива в Termux: путь «kairema-work/…» из сообщения об архиве означает эту папку.':'');
  /* ---- Выполнение инструментов ---- */
  const dec=b=>{const bin=atob(b.replace(/\s+/g,''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder().decode(u)};
@@ -444,7 +467,7 @@ const Coder=(()=>{
    const hasAg=x=>!!(x.ag&&x.ag.some(s=>s.k==='tool'));
    const vis=(typeof Ctx!=='undefined'?Ctx.view(msgs):msgs).filter(x=>x!==m&&(!x.err||hasAg(x))&&(x.t||hasAg(x)));
    const dgSet=new Set(vis.filter(x=>x.r!=='u'&&hasAg(x)).slice(-2));
-   const base=vis.map(x=>x.r==='u'?{role:'user',content:toContent(x,anth,'')}:{role:'assistant',content:(x.t||'(запуск был прерван, итогового ответа нет)')+(dgSet.has(x)?digest(x):'')});
+   const base=vis.map(x=>x.r==='u'?{role:'user',content:toContent(x,anth,'')}:{role:'assistant',content:(x.stopped?'(ход остановлен пользователем: точка сохранения, файлы не откатывались. Журнал шагов ниже.)':(x.t||'(запуск был прерван, итогового ответа нет)'))+((dgSet.has(x)||x.stopped)?digest(x):'')});
    const px=await probeCtx(),skList=px.skills;
    let skPre='';
    const sm=/^\/([A-Za-z0-9_-]{1,32})(?:\s|$)/.exec(String(last&&(last.q||last.t)||'').trim());
@@ -469,7 +492,8 @@ const Coder=(()=>{
      const r=await runHook(h,f);if(r.code!==0)bad=1;t+='\n[хук after_edit «'+h.run.slice(0,60)+'» для '+f+': '+(r.code===0?'ок':'код '+r.code)+']'+(r.out?'\n'+r.out:'')}return{t,bad}};
    const hookFinish=async()=>{let t='';for(const h of hk){if(h.event!=='on_finish'||!h.run)continue;const r=await runHook(h,'');
      add({k:'tool',n:'hook',h:'Хук on_finish: '+h.run.slice(0,50),st:r.code===0?'ok':'err',d:'',o:r.out});if(r.code!==0)t+='\n$ '+h.run+' → код '+r.code+'\n'+r.out}return t};
-   const sys=sysPrompt()+sysAgent()+(typeof sysExtra==='function'?sysExtra(msgs):'')+'\n\n[НАВЫКИ] Доступны навыки (пользователь вызывает командой /имя, ты можешь загрузить инструментом skill): '+skList.map(x=>x.n+' — '+x.d).join('; ')+'.'+ins+langRule(last&&(last.q||last.t));
+   const prevStop=(()=>{const a=[...msgs].reverse().find(x=>x&&x.r==='a'&&x!==m);return !!(a&&a.stopped)})();
+   const sys=sysPrompt()+sysAgent()+(prevStop?CONT_NOTE:'')+(typeof sysExtra==='function'?sysExtra(msgs):'')+'\n\n[НАВЫКИ] Доступны навыки (пользователь вызывает командой /имя, ты можешь загрузить инструментом skill): '+skList.map(x=>x.n+' — '+x.d).join('; ')+'.'+ins+langRule(last&&(last.q||last.t));
    netNote=t=>{bd.textContent=t;scl(box)};
    const turn=async tools=>{bd.textContent='';return llm(p,anth,sys,conv,tools?allTools():null,t=>{bd.textContent=t;scl(box)})};
    /* Подагент: свой контекст, только чтение (list_dir, read_file, search, web_fetch), возвращает отчёт. */
@@ -556,7 +580,7 @@ const Coder=(()=>{
   }catch(e){
    if(stopped){m.stopped=1;m.t=m.t||'Остановлено.';mdRender(bd,m.t,m)}
    else fail('Агент остановился: '+e.message+(NETRE.test(String(e.message))?'\n\nКогда появится связь, напишите «продолжай»: агент продолжит с того места, где остановился.':''))
-  }finally{netNote=null;run=null;zipTx=0;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{if(m.stopped)add({k:'tool',n:'checkpoint',h:'Точка сохранения: остановлено на шаге '+(m.ag||[]).filter(s=>s.k==='tool').length,st:'ok',d:'',o:'Работа не откатывалась. Напишите «продолжай», и агент продолжит с этого места.'});netNote=null;run=null;zipTx=0;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
  }
  /* ---- Интерфейс: кнопка в композере и окно настроек ---- */
  const fold=()=>(cfg.dir||'kairema-work');

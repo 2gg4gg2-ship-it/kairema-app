@@ -55,7 +55,7 @@ if (window === window.top) {
  const pend={};
  const bk=(id,cmd,kind)=>{pend[id]=1;if(kind==='termux'){window.__tn=(window.__tn||0)+1;if(window.__tn===window.__stopAt){window.__stopAt=0;setTimeout(()=>window.GEN&&window.GEN.stop(),0)}}setTimeout(()=>{if(pend[id]!==1)return;window.hostBash(kind,cmd).then(j=>{if(pend[id]!==1)return;delete pend[id];back(id,JSON.parse(j))})},kind==='termux'?(window.__slow||0):0)};
  window.KairemaBridge = {hasKey:()=>true,cancel(id){if(pend[id]===1){pend[id]=2;KairemaNative.chunk(id,'\n[остановлено в Kairema]\n\u0001exit:137');KairemaNative.done(id,null)}},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',setOrientation(){},agentKeep(){},agentNotify(){},
-  chat(id,prov,msgs){const t=window.__script.shift()||{text:'(сценарий кончился)'};
+  chat(id,prov,msgs){const t=window.__script.shift()||{text:'(сценарий кончился)'};window.__lastChat=[prov,msgs];window.__chatN=(window.__chatN||0)+1;if(window.__chatN===window.__stopChat){window.__stopChat=0;setTimeout(()=>window.GEN&&window.GEN.stop(),0)};
    setTimeout(()=>{if(t.text)KairemaNative.chunk(id,t.text);if(t.calls)KairemaNative.chunk(id,'\u0004'+JSON.stringify(t.calls.map(c=>({id:'c'+(++window.__n),name:c.name,args:JSON.stringify(c.args)}))));KairemaNative.done(id,null)},5)},
   shell(id,cmd){bk(id,cmd,'shell')},
   termux(id,cmd){bk(id,cmd,'termux')}};
@@ -66,6 +66,7 @@ RUN = """async(a)=>{Coder.cfg.env='auto';Coder.cfg.dir='kairema-work';Coder.cfg.
   const box=document.createElement('div');document.body.appendChild(box);
   window.__script=a.script;
   await Coder.respond(msgs,box,'[m] ');
+  window.__hist=msgs;
   const last=msgs[msgs.length-1];
   return {t:last.t,err:!!last.err,envAfter:Coder.cfg.env,dirAfter:Coder.cfg.dir,
     ag:(last.ag||[]).map(s=>({n:s.n,st:s.st,o:String(s.o||'')})),wd:last.wd||null}}"""
@@ -200,9 +201,61 @@ with sync_playwright() as p:
     check('«Стоп» во время копии: шаг копии отмечен остановленным', z11 is not None and z11['st']=='no' and 'Остановлено' in z11['o'], z11)
     check('«Стоп» во время копии: ход модели не запущен', pg.evaluate("window.__script.length")==1)
     tc11 = [c for c in CALLS[n11:] if c['b']=='termux']
-    check('«Стоп» во время копии: копирование не продолжилось (последний вызов Termux — уборка папки)', bool(tc11) and 'rm -rf' in tc11[-1]['cmd'] and not any('wc -l' in c['cmd'] for c in tc11), [c['cmd'][:60] for c in tc11[-3:]])
-    check('«Стоп» во время копии: неполная папка в Termux убрана', not os.path.exists(os.path.realpath(TH)+'/kairema-work/st'))
+    check('«Стоп» во время копии: копирование не продолжилось (после остановки в Termux ничего не ушло)', bool(tc11) and not any('base64 -d' in c['cmd'] for c in tc11) and not any('find . -type f -exec wc -c' in c['cmd'] for c in tc11), [c['cmd'][:60] for c in tc11[-3:]])
+    check('«Стоп» во время копии: папка сохранена как точка сохранения', os.path.isdir(os.path.realpath(TH)+'/kairema-work/st'))
+    check('«Стоп» во время копии: точка сохранения записана', 'kairema-work/st' in (pg.evaluate("localStorage.getItem('kairema.coder.zipresume.v1')") or ''))
     check('«Стоп» во время копии: среда и папка прежние', pg.evaluate("Coder.cfg.env")=='auto' and pg.evaluate("Coder.cfg.dir")=='kairema-work')
+    # 12. Продолжение после «Стоп» (0.52.0): готовые файлы не копируются заново, результат побайтно верен, точка снимается
+    # 40 файлов по 4000 байт: первая пачка (до ~90000 знаков) гарантированно полностью готова, вторая отменяется
+    RS_SRC = SB + '/kairema-work/rs'
+    RS_DST = os.path.realpath(TH) + '/kairema-work/rs'
+    mkf(RS_SRC + '/src/Main.kt', b'fun main() {}\n'); mkf(RS_SRC + '/README.md', b'# r\n'); mkf(RS_SRC + '/run.sh', b'#!/bin/sh\necho run\n'); mkf(RS_SRC + '/empty.txt', b'')
+    for i in range(40):
+        mkf(RS_SRC + '/many/f%02d.bin' % i, bytes([i]) * 4000)
+    rel = ['src/Main.kt', 'README.md', 'run.sh', 'empty.txt'] + ['many/f%02d.bin' % i for i in range(40)]
+    pg.evaluate("window.__tn=0; window.__stopAt=5; window.__r12=undefined")
+    pg.evaluate("(a)=>{(%s)(a).then(r=>{window.__r12=r})}" % RUN, {'zip': 'termux', 'folder': 'kairema-work/rs', 'script': [{'text': 'НЕ ДОЛЖНО'}]})
+    pg.wait_for_function("window.__r12!==undefined", timeout=20000)
+    r12a = pg.evaluate("window.__r12")
+    check('шаг 12: «Стоп» на середине копии: ход остановлен', r12a['t'].strip() == 'Остановлено.', r12a)
+    check('шаг 12: папка сохранена, точка записана', os.path.isdir(RS_DST) and 'kairema-work/rs' in (pg.evaluate("localStorage.getItem('kairema.coder.zipresume.v1')") or ''))
+    def sz(p):
+        return os.path.getsize(p) if os.path.isfile(p) else -1
+    complete = [p for p in rel if sz(RS_DST + '/' + p) == os.path.getsize(RS_SRC + '/' + p)]
+    incomplete = [p for p in rel if p not in complete]
+    def pieces(p):
+        n = os.path.getsize(RS_SRC + '/' + p)
+        if n == 0:
+            return 0
+        tot = -(-n // 3) * 4
+        return -(-tot // 60000)
+    expected = sum(pieces(p) for p in incomplete)
+    mt = {p: os.path.getmtime(RS_DST + '/' + p) for p in complete}
+    n12 = len(CALLS)
+    r12b = pg.evaluate(RUN, {'zip': 'termux', 'folder': 'kairema-work/rs', 'script': [{'text': 'Продолжил.'}]})
+    z12 = zipstep(r12b)
+    reads = [c for c in CALLS[n12:] if c['b'] == 'shell' and 'base64 <' in c['cmd']]
+    check('шаг 12: готовые файлы есть (первая пачка прошла целиком)', 0 < len(complete) < len(rel), len(complete))
+    check('шаг 12: продолжение читает только недостающие куски', len(reads) == expected, (len(reads), expected, len(complete)))
+    check('шаг 12: готовые файлы не переписаны', all(os.path.getmtime(RS_DST + '/' + p) == mt[p] for p in complete))
+    check('шаг 12: продолжение в той же папке (rs-2 не создан)', not os.path.exists(os.path.realpath(TH) + '/kairema-work/rs-2') and z12 is not None and RS_DST in z12['o'], z12)
+    check('шаг 12: все файлы побайтно совпадают с архивом', all(sha(RS_DST + '/' + p) == sha(RS_SRC + '/' + p) for p in rel))
+    check('шаг 12: точка сохранения снята после успеха', 'kairema-work/rs' not in (pg.evaluate("localStorage.getItem('kairema.coder.zipresume.v1')") or ''))
+    check('шаг 12: ход модели дошёл до ответа', r12b['t'].strip() == 'Продолжил.' and not r12b['err'], r12b)
+    # 13. «Стоп» в агенте (0.52.0): карточка «Точка сохранения», журнал остаётся, «продолжай» получает указание продолжить
+    pg.evaluate("window.__chatN=0; window.__stopChat=2; window.__r13=undefined")
+    pg.evaluate("(a)=>{(%s)(a).then(r=>{window.__r13=r})}" % RUN, {'zip': 'sandbox', 'folder': 'kairema-work/p', 'script': [{'calls': [{'name': 'list_dir', 'args': {'path': '.'}}]}, {'text': 'Ответ после паузы.'}]})
+    pg.wait_for_function("window.__r13!==undefined", timeout=20000)
+    r13 = pg.evaluate("window.__r13")
+    names13 = [s['n'] for s in r13['ag']]
+    check('шаг 13: «Стоп» в агенте: появилась карточка «Точка сохранения»', 'checkpoint' in names13, names13)
+    check('шаг 13: ход помечен остановленным (флаг в сообщении)', pg.evaluate("window.__hist[window.__hist.length-1].stopped")==1)
+    pg.evaluate("(a)=>{const msgs=window.__hist;msgs.push({r:'u',q:a.q,t:a.q});window.__r13b=undefined;const box=document.createElement('div');document.body.appendChild(box);window.__script=[{text:'Продолжаю с шага 2.'}];Coder.respond(msgs,box,'[m] ').then(()=>{window.__r13b=msgs[msgs.length-1].t})}", {'q': 'продолжай'})
+    pg.wait_for_function("window.__r13b!==undefined", timeout=20000)
+    lc = pg.evaluate("JSON.stringify(window.__lastChat)")
+    check('шаг 13: «продолжай»: модель получает журнал остановленного хода', 'Журнал действий агента' in lc and 'Точка сохранения' in lc)
+    check('шаг 13: модель получает указание продолжить с той же точки', '[ПРОДОЛЖЕНИЕ]' in lc and 'остановлен пользователем' in lc)
+    check('шаг 13: ход «продолжай» дошёл до ответа', pg.evaluate("window.__r13b")=='Продолжаю с шага 2.')
     check('нет ошибок страницы', not errs, errs)
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
