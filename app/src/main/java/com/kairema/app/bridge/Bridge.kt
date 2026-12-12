@@ -13,6 +13,7 @@ import com.kairema.app.share.Inbox
 import com.kairema.app.terminal.Shell
 import com.kairema.app.terminal.TermuxRunner
 import com.kairema.app.update.Updater
+import com.kairema.app.github.GithubApi
 import com.kairema.app.share.ShareFiles
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -266,6 +267,42 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         pool.execute {
             try {
                 push(reqId, fetchModels(reqId, JSONObject(provider)))
+                done(reqId, null)
+            } catch (e: Exception) {
+                done(reqId, netError(e))
+            }
+        }
+    }
+
+    /** GitHub: репозитории, которые видит токен (JSON-массив). Токен берётся из Keystore и в JS не попадает. */
+    @JavascriptInterface
+    fun ghList(t: String, reqId: String) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        pool.execute {
+            try {
+                val token = SecureKeys.load(ctx, GithubApi.KEY) ?: throw IllegalStateException("Сначала сохраните токен GitHub.")
+                push(reqId, GithubApi.listRepos(http, token))
+                done(reqId, null)
+            } catch (e: Exception) {
+                done(reqId, netError(e))
+            }
+        }
+    }
+
+    /** GitHub: скачать репозиторий в папку агента kairema-work/<имя> (только чтение). Ответ: JSON {dir, files, stopped}. */
+    @JavascriptInterface
+    fun ghClone(t: String, reqId: String, repo: String) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        pool.execute {
+            try {
+                val token = SecureKeys.load(ctx, GithubApi.KEY) ?: throw IllegalStateException("Сначала сохраните токен GitHub.")
+                push(reqId, GithubApi.clone(httpLong, token, repo, ctx.filesDir, ctx.cacheDir))
                 done(reqId, null)
             } catch (e: Exception) {
                 done(reqId, netError(e))
