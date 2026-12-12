@@ -134,12 +134,25 @@ const Coder=(()=>{
   const zipFolder=msgs=>{for(let i=(msgs||[]).length-1;i>=0;i--){const x=msgs[i];if(x&&x.r==='u'){const a=(x.parts||[]).find(p=>p&&p.agent);if(a)return String(a.agent)}}return ''};
  const sh=async(cmd,o={},dd)=>{if(typeof Term==='undefined')return{code:-1,out:'',err:'терминал недоступен'};const be=envC&&envC.be||'android';return Term.exec('mkdir -p '+dirq(dd)+' && cd '+dirq(dd)+' || exit 1\n'+cmd,Object.assign({backend:be,nodiff:1},o))};
  const shRaw=async(cmd,o={})=>{if(typeof Term==='undefined')return{code:-1,out:'',err:'терминал недоступен'};const be=envC&&envC.be||'android';return Term.exec(cmd,Object.assign({backend:be,nodiff:1},o))};
+ const isRel=s=>typeof s==='string'&&/^kairema-work\/[^\/.][^\/]*$/.test(s);
+ const termuxDirBad=d=>{const s=String(d||'').trim();if(!s||s==='~'||/^~\//.test(s))return'';if(s[0]==='/')return'Папка «'+s+'» указана полным путём. В Termux работаем только с папкой внутри $HOME (например kairema-work/имя). Агент работает в песочнице.';if(/(^|\/)\.\.(\/|$)/.test(s))return'В пути «'+s+'» есть «..». Агент работает в песочнице.';return''};
  async function env(force){
   if(envC&&!force)return envC;
-  let be='android';
+  let be='android',why='';
   if(cfg.env==='termux')be='termux';
   else if(cfg.env!=='sandbox'&&Native.on){try{const r=await Term.exec('echo termux-ok',{backend:'termux',timeout:15});if(r.code===0&&/termux-ok/.test(r.out||''))be='termux'}catch(e){}}
-  envC={be,info:''};
+  if(be==='termux'){
+   /* Папка проекта для Termux только относительная (внутри $HOME). Путь песочницы или приложения в Termux не попадает (0.52.1). */
+   why=termuxDirBad(cfg.dir);
+   if(!why){
+    /* Инициализация: mkdir и cd в папке проекта. Не вышла: ход в песочнице, причина в шаге агента. */
+    envC={be:'termux',info:''};
+    const r0=await sh('echo "cwd: $PWD"',{timeout:30}).catch(e=>({code:-1,out:'',err:String(e&&e.message||e)}));
+    if(r0.code!==0||!/cwd:/.test(r0.out||''))why='Папка проекта в Termux не создалась ('+String(r0.out||r0.err||'нет ответа').trim().slice(0,160)+'). Агент работает в песочнице.';
+   }
+   if(why)be='android';
+  }
+  envC={be,info:'',why};
   try{const r=await sh('echo "cwd: $PWD"; uname -sm 2>/dev/null; for c in git python python3 pip node npm java gradle make gcc cargo go; do command -v $c >/dev/null 2>&1 && echo "есть: $c"; done',{timeout:30});envC.info=(r.out||'').trim().replace(/\n+/g,'; ')}catch(e){}
   return envC}
 
@@ -171,7 +184,7 @@ const Coder=(()=>{
  const sbSh=(cmd,o)=>zipRun('android',cmd,60,o);
  const runQ=async f=>{try{return await f()}catch(e){return{code:-1,out:'',err:String(e&&e.message||e)}}};
  /* Копия архива в Termux. Возвращает абсолютный путь копии или null; причина и ход уходят в шаг агента через say(текст, ok). */
- async function zipToTermux(zf,say){
+async function zipToTermux(zf,say){
   let keep='';
   const fail=t=>{say(stopped?'Остановлено пользователем.'+(keep?' '+keep:' Копия не сделана.'):t,false);return null};
   const src=String(zf||'');
@@ -179,15 +192,17 @@ const Coder=(()=>{
   const pr=await runQ(()=>txSh('echo termux-ok',{timeout:15}));
   if(stopped)return fail('');
   if(!(pr.code===0&&/termux-ok/.test(pr.out||'')))return fail('Termux недоступен ('+String(pr.err||'не отвечает').slice(0,140)+'). Агент работает в песочнице.');
-  const rs=await runQ(()=>txSh('H=$(cd "$HOME" 2>/dev/null && pwd -P) || { echo ERR:home; exit 0; }\nR="$H/kairema-work"\nmkdir -p "$R" 2>/dev/null || { echo ERR:nodir; exit 0; }\n[ -w "$R" ] || { echo ERR:nowrite; exit 0; }\nRP=$(cd "$R" && pwd -P) || { echo ERR:root; exit 0; }\n[ "$RP" = "$R" ] || { echo ERR:link; exit 0; }\necho "ROOT:$RP"'));
-  const rm=/ROOT:(\/.*)$/m.exec(rs.out||'');
-  if(!rm){const e=/ERR:(\w+)/.exec(rs.out||'');const why={home:'не найдена домашняя папка Termux',nodir:'нет доступа к папке $HOME/kairema-work',nowrite:'нет разрешения на запись в $HOME/kairema-work (Termux)',root:'папка $HOME/kairema-work не открывается',link:'папка kairema-work в Termux ведёт за пределы рабочей области'}[e?e[1]:''];return fail('Копия в Termux не сделана: '+(why||String(rs.err||'неизвестная ошибка'))+'. Агент работает в песочнице.')}
+  /* Папка $HOME/kairema-work: запись есть, без симлинка. В командах Termux только $HOME, абсолютных путей нет (0.52.1). */
+  const rs=await runQ(()=>txSh('H=$(cd "$HOME" 2>/dev/null && pwd -P) || { echo ERR:home; exit 0; }\nR="$H/kairema-work"\nmkdir -p "$R" 2>/dev/null || { echo ERR:nodir; exit 0; }\n[ -w "$R" ] || { echo ERR:nowrite; exit 0; }\nRP=$(cd "$R" && pwd -P) || { echo ERR:root; exit 0; }\n[ "$RP" = "$R" ] || { echo ERR:link; exit 0; }\necho "ROOT:ok"'));
+  if(!/ROOT:ok/.test(rs.out||'')){const e=/ERR:(\w+)/.exec(rs.out||'');const why={home:'не найдена домашняя папка Termux',nodir:'нет доступа к папке $HOME/kairema-work',nowrite:'нет разрешения на запись в $HOME/kairema-work (Termux)',root:'папка $HOME/kairema-work не открывается',link:'папка kairema-work в Termux ведёт за пределы рабочей области'}[e?e[1]:''];return fail('Копия в Termux не сделана: '+(why||String(rs.err||'неизвестная ошибка'))+'. Агент работает в песочнице.')}
   if(stopped)return fail('');
-  const root=rm[1].trim();
+  const nm=txName(src.slice('kairema-work/'.length));
+  /* Путь в Termux собираем только через "$HOME"; в localStorage пишем относительный путь. */
+  const q1=r=>'"$HOME"/'+sq(r);
   /* Уже скопировано раньше и копия на месте: продолжаем в ней, ничего не перезаписываем. */
   const known=txMap()[src];
-  if(typeof known==='string'&&inRoot(known,root)){
-   const kq=await runQ(()=>txSh('[ -d '+sq(known)+' ] && P=$(cd '+sq(known)+' && pwd -P) && [ "$P" = '+sq(known)+' ] && echo HAVE'));
+  if(isRel(known)){
+   const kq=await runQ(()=>txSh('RP="$(cd "$HOME" && pwd -P)" && K='+q1(known)+' && [ -d "$K" ] && [ "$(cd "$K" && pwd -P)" = "$RP"/'+sq(known)+' ] && echo HAVE'));
    if(/HAVE/.test(kq.out||'')){say('Копия уже в Termux: '+known+'. Агент продолжает в ней.',true);return known}
   }
   /* Список файлов песочницы с размерами. Папка должна быть внутри домашней папки песочницы. */
@@ -202,26 +217,25 @@ const Coder=(()=>{
   if(total>TX_MAX)return fail('Проект больше 12 МБ (сейчас '+Math.ceil(total/1048576)+' МБ): копия в Termux заняла бы слишком долго. Агент работает в песочнице.');
   /* Прерванная копия (0.52.0): папка остаётся точкой сохранения. Файлы, у которых размер совпадает с архивом, не копируются заново. */
   const rz=rsMap()[src];
-  let tp=null;const skip=new Set();
-  if(rz&&typeof rz.tp==='string'&&inRoot(rz.tp,root)&&rz.total===files.length){
-   const sz=await runQ(()=>txSh('[ -d '+sq(rz.tp)+' ] && P=$(cd '+sq(rz.tp)+' && pwd -P) && [ "$P" = '+sq(rz.tp)+' ] && cd "$P" && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
+  let rel=null;const skip=new Set();
+  if(rz&&isRel(rz.tp)&&rz.total===files.length){
+   const sz=await runQ(()=>txSh('RP="$(cd "$HOME" && pwd -P)"; K='+q1(rz.tp)+' && [ -d "$K" ] && P=$(cd "$K" && pwd -P) && [ "$P" = "$RP"/'+sq(rz.tp)+' ] && cd "$P" && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
    if(/LISTEND/.test(sz.out||'')){
     const have={};for(const line of String(sz.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(mm)have[mm[2].replace(/^\.\//,'')]=+mm[1]}
     for(const f of files)if(have[f.p]===f.n)skip.add(f.p);
-    tp=rz.tp;say('Продолжаю прерванную копию: готово '+skip.size+' из '+files.length+' файлов.')}
+    rel=rz.tp;say('Продолжаю прерванную копию: готово '+skip.size+' из '+files.length+' файлов.')}
   }
   if(stopped)return fail('');
-  if(!tp){
-  /* Новая папка: mkdir не перезаписывает, при занятом имени берём -2, -3… Путь канонический и должен лежать в root. */
-  const nm=txName(src.slice('kairema-work/'.length));
-  const mk=await runQ(()=>txSh('R='+sq(root)+'; N='+sq(nm)+'; T="$R/$N"; i=2; while ! mkdir "$T" 2>/dev/null; do [ -e "$T" ] || { echo ERR:mk; exit 0; }; T="$R/$N-$i"; i=$((i+1)); [ "$i" -gt 999 ] && { echo ERR:many; exit 0; }; done; TP=$(cd "$T" && pwd -P) || { echo ERR:canon; exit 0; }; case "$TP" in "$R"/?*) ;; *) rmdir "$T"; echo ERR:outside; exit 0;; esac; echo "NEW:$TP"'));
-  const nmm=/NEW:(\/.*)$/m.exec(mk.out||'');
-  if(!nmm){const e=/ERR:(\w+)/.exec(mk.out||'');return fail('Не удалось создать папку в Termux ('+(e?e[1]:String(mk.err||'ошибка'))+'). Агент работает в песочнице.')}
-  if(stopped)return fail('');
-  tp=nmm[1].trim();
-  if(!inRoot(tp,root))return fail('Папка копии выходит за рабочую область. Копия не сделана.');
+  if(!rel){
+   /* Новая папка: mkdir не перезаписывает, при занятом имени берём -2, -3… Путь собирается из $HOME. */
+   const mk=await runQ(()=>txSh('R="$HOME/kairema-work"; N='+sq(nm)+'; RP=$(cd "$R" && pwd -P) || { echo ERR:canon; exit 0; }; T="$RP/$N"; i=2; while ! mkdir "$T" 2>/dev/null; do [ -e "$T" ] || { echo ERR:mk; exit 0; }; T="$RP/$N-$i"; i=$((i+1)); [ "$i" -gt 999 ] && { echo ERR:many; exit 0; }; done; echo "NEW:$(basename "$T")"'));
+   const nmm=/NEW:(.+)$/m.exec(mk.out||'');
+   if(!nmm){const e=/ERR:(\w+)/.exec(mk.out||'');return fail('Не удалось создать папку в Termux ('+(e?e[1]:String(mk.err||'ошибка'))+'). Агент работает в песочнице.')}
+   if(stopped)return fail('');
+   rel='kairema-work/'+nmm[1].trim();
+   if(!isRel(rel))return fail('Имя папки в Termux некорректно. Копия не сделана.');
   }
-  rsSave(src,{tp,root,total:files.length});
+  rsSave(src,{tp:rel,total:files.length});
   keep='Папка сохранена: при следующем ходе с этим архивом копия продолжится.';
   /* Копирование: файлы по кускам base64 (кусок 60000 знаков, кратен 4), пачками по ~90000 знаков на один вызов Termux. */
   const CH=60000,FLUSH=90000;
@@ -231,9 +245,9 @@ const Coder=(()=>{
   try{
    for(const f of files){
     if(stopped)throw new Error('остановлено');
-    const dst=tp+'/'+f.p,dir=tp+'/'+parentOf(f.p);
-    if(skip.has(f.p)){if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+sq(dst)+' || exit 9');copied++;continue}
-    if(f.n===0)buf.push('mkdir -p '+sq(dir)+' && : > '+sq(dst)+' || exit 9');
+    const dst=q1(rel+'/'+f.p),dir=q1(rel+'/'+parentOf(f.p));
+    if(skip.has(f.p)){if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+dst+' || exit 9');copied++;continue}
+    if(f.n===0)buf.push('mkdir -p '+dir+' && : > '+dst+' || exit 9');
     else{
      const tot=Math.ceil(f.n/3)*4;
      for(let o=1,first=true;o<=tot;o+=CH,first=false){
@@ -242,17 +256,17 @@ const Coder=(()=>{
       const r=await runQ(()=>sbSh('cd '+dirq(src)+' && base64 < '+sq(f.p)+" | tr -d '\\n' | cut -c "+o+'-'+e));
       const b=String(r.out||'').replace(/\s+/g,'');
       if(r.code!==0||b.length!==e-o+1||!/^[A-Za-z0-9+\/=]+$/.test(b))throw new Error('не удалось прочитать '+f.p);
-      buf.push((first?'mkdir -p '+sq(dir)+' && ':'')+'printf %s '+sq(b)+' | base64 -d '+(first?'>':'>>')+' '+sq(dst)+' || exit 9');
+      buf.push((first?'mkdir -p '+dir+' && ':'')+'printf %s '+sq(b)+' | base64 -d '+(first?'>':'>>')+' '+dst+' || exit 9');
       bl+=b.length;
       if(bl>FLUSH){await flush();say('Копирую в Termux: '+copied+' из '+files.length+' файлов…')}
      }
     }
-    if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+sq(dst)+' || exit 9');
+    if(/\.sh$|(^|\/)(gradlew|mvnw)$/.test(f.p))buf.push('chmod +x '+dst+' || exit 9');
     copied++;
     if(bl>FLUSH){await flush();say('Копирую в Termux: '+copied+' из '+files.length+' файлов…')}
    }
    await flush();
-   const cnt=await runQ(()=>txSh('cd '+sq(tp)+' && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
+   const cnt=await runQ(()=>txSh('cd '+q1(rel)+' && find . -type f -exec wc -c {} \\; 2>/dev/null; echo LISTEND'));
    if(!/LISTEND/.test(cnt.out||''))throw new Error('не удалось проверить копию');
    const have={};for(const line of String(cnt.out).split('\n')){const mm=/^\s*(\d+)\s+(.+)$/.exec(line);if(mm)have[mm[2].replace(/^\.\//,'')]=+mm[1]}
    const bad=files.filter(f=>have[f.p]!==f.n);
@@ -262,10 +276,11 @@ const Coder=(()=>{
    return fail('Копия в Termux не сделана ('+String(e&&e.message||e).slice(0,120)+'). Агент работает в песочнице.')
   }
   rsSave(src,null);
-  txSave(src,tp);
-  say('Проект скопирован в Termux: '+tp+' (файлов: '+files.length+'). Агент работает там.',true);
-  return tp;
+  txSave(src,rel);
+  say('Проект скопирован в Termux: '+rel+' (файлов: '+files.length+'). Агент работает там.',true);
+  return rel;
  }
+
  const CONT_NOTE='\n\n[ПРОДОЛЖЕНИЕ] Предыдущий ход пользователь остановил на точке сохранения (журнал его шагов есть в истории). Если пользователь просит продолжить, продолжай с той же точки: не повторяй выполненные шаги, не начинай заново, сначала проверь текущее состояние файлов. Если просит другое, делай другое.';
  const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nКогда закончишь, напиши коротко: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.'+(zipTx?' Это копия архива в Termux: путь «kairema-work/…» из сообщения об архиве означает эту папку.':'');
  /* ---- Выполнение инструментов ---- */
@@ -458,6 +473,8 @@ const Coder=(()=>{
    if(zf&&cfg.zip==='termux'){const zs=add({k:'tool',n:'zip',h:'Архив: копия в Termux',st:'run',d:'',o:''});const tp=await zipToTermux(zf,(t,ok)=>{zs.o=t;zs.st=ok===undefined?'run':ok?'ok':'no';redraw()});if(tp){cfg.dir=tp;cfg.env='termux';envC=null;zipTx=1}}
    if(stopped)throw new Error('остановлено пользователем');
    await env();
+   if(zf&&cfg.env==='termux'&&envC.be!=='termux'){cfg.dir=zf;cfg.env='sandbox';envC=null;await env()}
+   if(envC.why)add({k:'tool',n:'termux',h:'Termux не используется: работаю в песочнице',st:'no',d:'',o:envC.why});
    if(zf)m.wd={dir:cfg.dir,be:envC.be};
    run={m,redraw};let cpH=null;
    try{if(navigator.getBattery){const bt=await navigator.getBattery();if(bt&&!bt.charging&&bt.level<.15&&!window.__cdBat){window.__cdBat=1;toast(L('Батарея ниже 15%: долгий прогон агента может не завершиться'))}}}catch(e){}
@@ -594,17 +611,26 @@ const Coder=(()=>{
   b.classList.toggle('on',!!cfg.on);b.setAttribute('aria-pressed',cfg.on?'true':'false');
   if(cfg.on){const x=el('<button class="cdb"></button>');x.textContent=L('Агент')+' · '+L(MODES[cfg.mode][0])+' · '+fold();if(anim)x.classList.add('in');x.onclick=panel;cmp.before(x)}}
  /* Выбор папки проекта: обзор каталогов в Termux или песочнице. */
- async function pickDir(done){
+async function pickDir(done){
   const s=sheet('<h2></h2><div class="cdwd" data-w></div><div class="cdls" data-l></div><div class="two" style="margin-top:10px"><button class="btn ghost" data-x></button><button class="btn" data-ok></button></div>');
   $('h2',s).textContent=L('Папка проекта');$('[data-x]',s).textContent=L('Отмена');$('[data-ok]',s).textContent=L('Выбрать эту папку');
-  let cur=null;const wd=$('[data-w]',s),ls=$('[data-l]',s);
-  const go=async p=>{ls.textContent=L('Загружаю…');try{await env();const r=await shRaw((p?'cd '+sq(p)+' 2>/dev/null || cd "$HOME" 2>/dev/null; ':'cd "$HOME" 2>/dev/null; ')+'echo "__PWD__$PWD"; ls -1Ap 2>/dev/null | grep "/$" | head -200',{timeout:30});const o=String(r.out||'').split('\n');const pw=o.find(x=>x.startsWith('__PWD__'));cur=pw?pw.slice(7).trim():'';wd.textContent=cur;ls.innerHTML='';
+  /* В Termux путь хранится относительно $HOME (0.52.1): абсолютный путь Termux или приложения в команды не попадает. */
+  let cur=null,tb=false;const wd=$('[data-w]',s),ls=$('[data-l]',s);
+  const up=c=>{const i=c.lastIndexOf('/');return i<=0?(tb?'':'/'):c.slice(0,i)};
+  const go=async p=>{ls.textContent=L('Загружаю…');try{await env();tb=!!(envC&&envC.be==='termux');
+   const rp=tb?String(p||'').replace(/^\/+/,''):p;
+   const cd=tb?('cd "$HOME"'+(rp?'/'+sq(rp):'')+' 2>/dev/null || cd "$HOME"; '):(rp?'cd '+sq(rp)+' 2>/dev/null || cd "$HOME" 2>/dev/null; ':'cd "$HOME" 2>/dev/null; ');
+   const pwd=tb?'echo "__PWD__${PWD#"$HOME"}"':'echo "__PWD__$PWD"';
+   const r=await shRaw(cd+pwd+'; ls -1Ap 2>/dev/null | grep "/$" | head -200',{timeout:30});const o=String(r.out||'').split('\n');const pw=o.find(x=>x.startsWith('__PWD__'));
+   cur=pw?pw.slice(7).trim():'';if(tb)cur=cur.replace(/^\/+/,'').replace(/\/+$/,'');
+   wd.textContent=tb?('~'+(cur?'/'+cur:'')):cur;ls.innerHTML='';
    const row=(t,fn)=>{const b=el('<button class="cdo"></button>');b.textContent=t;b.onclick=fn;ls.append(b)};
-   if(cur&&cur!=='/')row('↑ ..',()=>go(cur.replace(/\/[^\/]*$/,'')||'/'));
+   if(cur&&cur!=='/')row('↑ ..',()=>go(up(cur)));
    o.filter(x=>x&&!x.startsWith('__PWD__')&&x.endsWith('/')&&x!=='./'&&x!=='../').forEach(x=>row(x,()=>go((cur==='/'?'':cur)+'/'+x.slice(0,-1))));
    if(!ls.children.length)ls.textContent=L('Папок нет')}catch(e){ls.textContent=e.message}};
-  $('[data-x]',s).onclick=()=>s.close();$('[data-ok]',s).onclick=()=>{if(cur){cfg.dir=cur;envC=null;save();done&&done(cur)}s.close()};
+  $('[data-x]',s).onclick=()=>s.close();$('[data-ok]',s).onclick=()=>{if(cur!==null&&(cur||tb)){cfg.dir=tb?(cur||'~'):cur;envC=null;save();done&&done(cfg.dir)}s.close()};
   go('')}
+
  function panel(){
   const s=sheet('<h2></h2><p class="sub" style="margin:6px 0 4px;font-size:13px;line-height:1.4"></p><div class="cdbody"></div>');
   $('h2',s).textContent=L('Агент-программист');

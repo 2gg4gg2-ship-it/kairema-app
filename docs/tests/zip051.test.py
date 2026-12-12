@@ -13,8 +13,8 @@ def check(n, c, i=''):
     if c: OK += 1; print('ok  ', n)
     else: BAD.append(n); print('FAIL', n, i)
 WORK = tempfile.mkdtemp(prefix='zip051_')
-SB = os.path.join(WORK, 'sandbox')            # $HOME песочницы приложения (filesDir/work)
-TH = os.path.join(WORK, 'termux-home')        # $HOME в Termux
+SB = os.path.join(WORK, 'data/user/0/com.kairema.app/files/work')   # как filesDir/work приложения
+TH = os.path.join(WORK, 'data/data/com.termux/files/home')          # $HOME в Termux, как в Android
 TX = {'up': True, 'home': TH}
 CALLS = []
 def mkf(p, data):
@@ -70,6 +70,13 @@ RUN = """async(a)=>{Coder.cfg.env='auto';Coder.cfg.dir='kairema-work';Coder.cfg.
   const last=msgs[msgs.length-1];
   return {t:last.t,err:!!last.err,envAfter:Coder.cfg.env,dirAfter:Coder.cfg.dir,
     ag:(last.ag||[]).map(s=>({n:s.n,st:s.st,o:String(s.o||'')})),wd:last.wd||null}}"""
+RUNDIR = """async(a)=>{Coder.cfg.env='auto';Coder.cfg.dir=a.dir;Coder.cfg.zip='termux';Coder.cfg.mode='auto';Coder.cfg.steps=10;Coder._reset();
+  const msgs=[{r:'u',q:'список файлов',t:'список файлов'}];
+  const box=document.createElement('div');document.body.appendChild(box);
+  window.__script=a.script;
+  await Coder.respond(msgs,box,'[m] ');
+  const last=msgs[msgs.length-1];
+  return {t:last.t,err:!!last.err,dirAfter:Coder.cfg.dir,envAfter:Coder.cfg.env,ag:(last.ag||[]).map(s=>({n:s.n,st:s.st,o:String(s.o||'')}))}}"""
 def rd(p):
     with open(p, 'rb') as f: return f.read()
 def sha(p):
@@ -110,9 +117,9 @@ with sync_playwright() as p:
     check('node_modules не скопирован', not os.path.exists(TP+'/node_modules'))
     check('.git из архива не скопирован', not os.path.isfile(TP+'/.git/HEAD') or rd(TP+'/.git/HEAD')!=b'ref')
     term_cmds = [c['cmd'] for c in CALLS if c['b']=='termux' and 'base64' not in c['cmd'] and 'termux-ok' not in c['cmd']]
-    check('команды агента идут в Termux, в папке копии', any(TP in c for c in term_cmds) and any('ls -1Ap' in c for c in term_cmds), term_cmds[-3:])
+    check('команды агента идут в Termux, в папке копии', any('"$HOME"/\'kairema-work/p\'' in c for c in term_cmds) and any('ls -1Ap' in c for c in term_cmds), term_cmds[-3:])
     check('после хода среда и папка вернулись к прежним', r['envAfter']=='auto' and r['dirAfter']=='kairema-work', r)
-    check('папка хода запомнена в сообщении (для отката)', r['wd'] and r['wd'].get('dir')==TP and r['wd'].get('be')=='termux', r['wd'])
+    check('папка хода запомнена в сообщении (для отката)', r['wd'] and r['wd'].get('dir')=='kairema-work/p' and r['wd'].get('be')=='termux', r['wd'])
     # 3. Повтор хода в том же чате: копия переиспользуется, правки не затираются, новая папка не создаётся
     pg.evaluate("window.__x=0")
     with open(TP+'/README.md','wb') as f: f.write(b'EDITED\n')
@@ -238,7 +245,7 @@ with sync_playwright() as p:
     check('шаг 12: готовые файлы есть (первая пачка прошла целиком)', 0 < len(complete) < len(rel), len(complete))
     check('шаг 12: продолжение читает только недостающие куски', len(reads) == expected, (len(reads), expected, len(complete)))
     check('шаг 12: готовые файлы не переписаны', all(os.path.getmtime(RS_DST + '/' + p) == mt[p] for p in complete))
-    check('шаг 12: продолжение в той же папке (rs-2 не создан)', not os.path.exists(os.path.realpath(TH) + '/kairema-work/rs-2') and z12 is not None and RS_DST in z12['o'], z12)
+    check('шаг 12: продолжение в той же папке (rs-2 не создан)', not os.path.exists(os.path.realpath(TH) + '/kairema-work/rs-2') and z12 is not None and 'kairema-work/rs' in z12['o'], z12)
     check('шаг 12: все файлы побайтно совпадают с архивом', all(sha(RS_DST + '/' + p) == sha(RS_SRC + '/' + p) for p in rel))
     check('шаг 12: точка сохранения снята после успеха', 'kairema-work/rs' not in (pg.evaluate("localStorage.getItem('kairema.coder.zipresume.v1')") or ''))
     check('шаг 12: ход модели дошёл до ответа', r12b['t'].strip() == 'Продолжил.' and not r12b['err'], r12b)
@@ -256,6 +263,28 @@ with sync_playwright() as p:
     check('шаг 13: «продолжай»: модель получает журнал остановленного хода', 'Журнал действий агента' in lc and 'Точка сохранения' in lc)
     check('шаг 13: модель получает указание продолжить с той же точки', '[ПРОДОЛЖЕНИЕ]' in lc and 'остановлен пользователем' in lc)
     check('шаг 13: ход «продолжай» дошёл до ответа', pg.evaluate("window.__r13b")=='Продолжаю с шага 2.')
+    # 14. Папка песочницы (полный путь) в режиме Termux: путь не уходит в Termux, ход идёт в песочнице с причиной (0.52.1)
+    pg.evaluate("window.__r14=undefined")
+    pg.evaluate("(a)=>{(%s)(a).then(r=>{window.__r14=r})}" % RUNDIR, {'dir': SB + '/kairema-work/p', 'script': [{'calls': [{'name': 'list_dir', 'args': {'path': '.'}}]}, {'text': 'Готово 14.'}]})
+    pg.wait_for_function("window.__r14!==undefined", timeout=20000)
+    r14 = pg.evaluate("window.__r14")
+    check('шаг 14: полный путь в Termux: ход в песочнице с причиной', any(x['n'] == 'termux' and 'полным путём' in x['o'] for x in r14['ag']), r14['ag'])
+    check('шаг 14: инструменты работают, ответ получен', r14['t'].strip() == 'Готово 14.' and not r14['err'], r14)
+    check('шаг 14: путь песочницы не попал в команды Termux', not any(SB in c['cmd'] for c in CALLS if c['b'] == 'termux'))
+    # 15. Инициализация папки в Termux не удалась (на её месте файл): ход в песочнице с причиной, инструменты живы
+    mkf(TH + '/kairema-work/blocked', 'файл, а не папка'.encode('utf-8'))
+    pg.evaluate("window.__r15=undefined")
+    pg.evaluate("(a)=>{(%s)(a).then(r=>{window.__r15=r})}" % RUNDIR, {'dir': 'kairema-work/blocked', 'script': [{'calls': [{'name': 'list_dir', 'args': {'path': '.'}}]}, {'text': 'Готово 15.'}]})
+    pg.wait_for_function("window.__r15!==undefined", timeout=20000)
+    r15 = pg.evaluate("window.__r15")
+    check('шаг 15: Termux не создал папку: ход в песочнице с причиной', any(x['n'] == 'termux' and 'не создалась' in x['o'] for x in r15['ag']), r15['ag'])
+    check('шаг 15: инициализация в Termux была попытка (команда с папкой)', any('kairema-work/blocked' in c['cmd'] for c in CALLS if c['b'] == 'termux'))
+    check('шаг 15: инструменты работают, ответ получен', r15['t'].strip() == 'Готово 15.' and not r15['err'], r15)
+    # общая проверка журнала команд Termux за весь прогон: ни /data/user/0/, ни /data/data/, ни пути песочницы
+    tcmds = [c['cmd'] for c in CALLS if c['b'] == 'termux']
+    check('в журнале команд Termux нет /data/user/0/, /data/data/ и пути песочницы (всего команд: %d)' % len(tcmds),
+          not any(('/data/user/0/' in c) or ('/data/data/' in c) or (SB in c) for c in tcmds),
+          [c[:80] for c in tcmds if ('/data/' in c or SB in c)][:2])
     check('нет ошибок страницы', not errs, errs)
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
