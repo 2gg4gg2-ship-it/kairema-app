@@ -10,7 +10,9 @@ const Caps=(()=>{
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
  const THINK=/(^|[\/:\-_ ])(o[1-9](-|$)|r1|qwq|qvq)|reason|think|gpt-5|deepseek-r|claude-(3-7|3\.7|(opus|sonnet|haiku)-[4-9]|[4-9])|gemini-(2\.5|[3-9])|grok-(3-mini|[4-9])|magistral|kimi-k2|glm-4\.[5-9]|glm-[5-9]|minimax-m[1-9]|qwen3|hunyuan-t1/i;
  const IMG=/image|dall-e|imagen|flux|stable-diffusion|sdxl|sd3|midjourney|nano-banana|seedream|ideogram|recraft|cogview/i;
- const VIS=/gpt-4o|gpt-4\.1|gpt-5|gpt-4-turbo|claude|gemini|vision|[-_]vl\b|llava|pixtral|qwen.*vl|llama-3\.2.*(11|90)b|llama-4|grok-(2-vision|4)|mistral-(small|medium)-3|gemma-3|nova-(lite|pro|premier)|internvl|minicpm-v/i;
+ const VIS=/gpt-4o|gpt-4\.1|gpt-5|gpt-4-turbo|claude|gemini|vision|[-_]vl\b|llava|pixtral|qwen.*vl|llama-3\.2.*(11|90)b|llama-4|grok-(2-vision|4)|mistral-(small|medium)-3|gemma-3|nova-(lite|pro|premier)|internvl|minicpm-v|glm-[0-9.]*v\b/i;
+ /* Семейства, которые картинок не принимают (текстовые модели). Проверяется после VIS. Для них картинку описывает Vision (vision.js). */
+ const TEXTONLY=/deepseek|kimi-k2|qwq|qwen|glm-|mixtral|mistral-large|codestral|command-r|ministral|llama-3(\.[01]|(?![.\d]))|llama-3\.3|gemma-2|phi-[34]|yi-|ernie|hunyuan|sonar|jamba/i;
  const NOTCHAT=/embed|whisper|tts|moderation|rerank/i;
  const api={};
  api.learn=(pid,list)=>{
@@ -50,13 +52,15 @@ const Caps=(()=>{
  /* Читает ли модель встроенное размышление (reasoning). От этого зависит только подпись в меню и параметр запроса:
     сами режимы «Думать» и «Быстрый ответ» работают у любой модели через инструкцию в запросе. */
  /* Видит ли ВЫБРАННАЯ модель изображения: true, false или null (неизвестно, тогда не блокируем).
-    false только если провайдер сообщил список моделей со зрением (OpenRouter) и этой модели в нём нет. */
+    false, если провайдер сообщил список моделей со зрением (OpenRouter) и этой модели в нём нет, или имя модели из текстовых семейств (DeepSeek, Qwen без VL, GLM без V и т. д.).
+    null, если неизвестно: тогда картинку не отдаём модели, а описываем её через помощника (Vision). */
  api.vision=p=>{
   if(!p||!p.model)return null;
   if(/anthropic\.com/.test(p.url||''))return true;
   const r=rec(p);
   if(r&&r.vis&&r.vis.length)return r.vis.includes(p.model);
   if(VIS.test(p.model))return true;
+  if(TEXTONLY.test(p.model))return false;
   return null};
  api.native=api.think;
  /* Список моделей провайдера устарел или ещё не загружался: тихо обновляем данные о возможностях (OpenRouter отдаёт их в списке). */

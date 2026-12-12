@@ -18,10 +18,15 @@ const jump=b=>{b._prog=1;b.scrollTop=1e6;b._lt=b.scrollTop;requestAnimationFrame
 const scr=b=>{follow(b);b._stk=true;jump(b)};
 const scl=b=>{follow(b);if(b._stk!==false&&!b._tch)jump(b)};
 function stopTail(d,lbl){const b=el('<button class="more-old stp-c"></button>');b.textContent=L(lbl||'Остановлено. Продолжить');b.onclick=()=>{b.remove();const c=Chat.cmp;if(!c||!c.setText)return;c.setText(L('Продолжи с того места, где остановился.'));const sd=$('.send',c);if(sd&&!sd.disabled)sd.click()};d.append(b)}
+/* Кнопка «Повторить вопрос» под ошибкой: убирает ошибку и вопрос, отправляет тот же текст заново. */
+function errTail(d,m,msgs){const i=msgs.indexOf(m);const u=i>0?msgs[i-1]:null;if(!u||u.r!=='u')return;const b=el('<button class="more-old stp-c"></button>');b.textContent=L('Повторить вопрос');b.onclick=()=>{const c=Chat.cmp;if(!c||!c.setText)return;msgs.splice(i-1,2);d.remove();c.setText(u.t||'');const sd=$('.send',c);if(sd&&!sd.disabled)sd.click()};d.append(b)}
 i18nAdd({"Остановлено. Продолжить":"Stopped. Continue","Ответ оборван лимитом длины. Продолжить":"The answer hit the length limit. Continue","Связь прервалась, ответ неполный. Продолжить":"Connection lost, the answer is incomplete. Continue","Модель только думала и не успела ответить. Нажмите «Быстрый ответ» в меню «+» или повторите вопрос.":"The model only reasoned and did not answer. Pick Quick answer in the + menu or ask again.","Продолжи с того места, где остановился.":"Continue from where you stopped.","Остановить":"Stop"});
-async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&Coder.on())return Coder.respond(msgs,box,tag);const m={r:'a',t:''};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
+/* Чат с архивом, распакованным в папку агента, идёт через агента: только он читает файлы из архива инструментами */
+const zipAgent=msgs=>(msgs||[]).some(m=>m&&m.r==='u'&&(m.parts||[]).some(p=>p&&p.agent));
+async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()||zipAgent(msgs)))return Coder.respond(msgs,box,tag);const m={r:'a',t:''};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
  const pv=actProv();
  if(Native.on&&pv){
+  if(typeof Vision!=='undefined')await Vision.prepare(msgs,pv);
   const anth=/anthropic\.com/.test(pv.url),last=[...msgs].reverse().find(x=>x.r==='u');
   let src=[],serr='',qs=[];
   let nat=false;const mw=typeof Tools!=='undefined'&&Tools.mwebOn();
@@ -40,21 +45,21 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&Coder.on())r
   try{Quality.watch(msgs)}catch(_){}
   let got=false;window.GEN={stopped:0,pr:null,stop(){this.stopped=1;Native.cancel(this.pr&&this.pr.id)}};if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   try{
-   const run=h=>{const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(!got){got=true;bd.textContent='';m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
+   const run=h=>{const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===5){if(!got){bd.textContent=t.slice(1);bd.classList.add('wait')}return}if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(!got){got=true;bd.textContent='';bd.classList.remove('wait');m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
    try{await run(hist)}catch(e0){
     /* «Запрос слишком большой»: сжимаем историю и пробуем один раз ещё */
     if(!got&&!(window.GEN&&window.GEN.stopped)&&/слишком большой/.test(String(e0&&e0.message))&&typeof Ctx!=='undefined'&&Ctx.autoOn&&Ctx.autoOn()&&await Ctx.auto())await run(mkHist(ctx));else throw e0}
    /* Пустой ответ при включённом поиске: повторяем один раз без результатов поиска */
    if(!got&&ctx&&!GEN.stopped){src=[];serr='модель не ответила с результатами поиска, ответ без них';await run(mkHist(''))}
    if(!got&&GEN.stopped)throw new Error('Canceled');
-   if(!got){m.err=1;m.t=bd.textContent=m.think?L('Модель только думала и не успела ответить. Нажмите «Быстрый ответ» в меню «+» или повторите вопрос.'):'Пустой ответ от провайдера'}
+   if(!got){m.err=1;bd.classList.remove('wait');m.t=bd.textContent=m.think?L('Модель только думала и не успела ответить. Нажмите «Быстрый ответ» в меню «+» или повторите вопрос.'):'Пустой ответ от провайдера'}
    else{m.src=src.slice(0,5);m.serr=serr;mdRender(bd,m.t,m);scl(box);if(m.cut)stopTail(d,'Ответ оборван лимитом длины. Продолжить');if(typeof Cost!=='undefined')Cost.done(m,pv,hist,sysPrompt());Hooks.run('chat:answer',m,bd)}
   }catch(e){
    if(window.GEN&&GEN.stopped){
     if(got&&m.t){mdRender(bd,m.t,m);m.stopped=1;stopTail(d)}
     else{const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();if(!msgs.some(x=>x.t)&&!box.children.length)paint(box,msgs)}
    }else if(got&&m.t){try{Log.add('chat',e.message)}catch(_){}mdRender(bd,m.t,m);m.cut=1;stopTail(d,'Связь прервалась, ответ неполный. Продолжить')}
-   else{m.err=1;m.t=bd.textContent='Не удалось получить ответ: '+e.message;try{Log.add('chat',e.message)}catch(_){}}
+   else{m.err=1;bd.classList.remove('wait');m.t=bd.textContent='Не удалось получить ответ: '+e.message;try{Log.add('chat',e.message)}catch(_){}errTail(d,m,msgs)}
   }finally{window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
   return}
  await wait(1000);
@@ -95,7 +100,10 @@ async function readFiles(list,anth){
     if(f.size>8*1048576){toast('Файл больше 8 МБ: '+f.name);out.push({k:'text',name:f.name,text:'[Файл не передан: больше 8 МБ.]'});continue}
     out.push({k:'pdf',name:f.name,data:b64(await f.arrayBuffer())})}
    else if(f.type.startsWith('text/')||/^application\/(json|xml)/.test(f.type)||TXT_EXT.test(f.name)){
-    let t=await f.text();if(typeof Rag!=='undefined'&&Rag.big(t)){out.push(await Rag.part(f.name,t));continue}
+    let t=await f.text();
+    const ag=/\.zip$/i.test(f.name||'')?/ПАПКА АГЕНТА: «([^»]+)»/.exec(t):null;
+    if(ag){out.push({k:'text',name:f.name,text:t,agent:ag[1]});toast(L('Архив распакован: модель читает файлы сама (режим агента)'));continue}
+    if(typeof Rag!=='undefined'&&Rag.big(t)){out.push(await Rag.part(f.name,t));continue}
     if(t.length>200000)t=t.slice(0,200000)+'\n[… файл обрезан]';
     out.push({k:'text',name:f.name,text:t})}
    else{toast('Формат не поддерживается: '+f.name);out.push({k:'text',name:f.name,text:'[Файл не передан: формат не поддерживается приложением. Скажи пользователю, что содержимое файла ты не видишь.]'})}
@@ -106,9 +114,9 @@ const toContent=(m,anth,pre)=>{
  const parts=m.parts||[];let txt=(pre||'')+m.t;
  if(!parts.length)return txt;
  const blocks=[];
- const noVis=typeof Caps!=='undefined'&&Caps.vision&&Caps.vision(actProv())===false;
+ const route=typeof Vision!=='undefined'?Vision.route(actProv()):'native';
  for(const p of parts){
-  if(p.k==='image'&&noVis){txt+='\n\n[Пользователь приложил изображение «'+(p.name||'')+'», но выбранная модель не умеет видеть изображения. Скажи об этом одним предложением и предложи выбрать модель со значком «Зрение». Не угадывай, что на фото.]';continue}
+  if(p.k==='image'&&route!=='native'){txt+=typeof Vision!=='undefined'?Vision.note(p):'\n\n[Изображение «'+(p.name||'')+'» не передано: модель его не видит.]';continue}
   if(p.k==='text')txt+='\n\n--- Файл «'+p.name+'» ---\n'+p.text+'\n--- конец файла ---';
   else if(p.k==='image'||p.k==='pdf'){
    const dd=p.data||Media.load(p.path);
@@ -162,5 +170,5 @@ function apiView(){Chx.load();const v=$('#v-api'),p=actProv();v.innerHTML='';
  const pn=$('.pn',v);pn.textContent=p.name;const sm=document.createElement('small');sm.textContent=p.model;pn.append(sm);
  $('#btn-provider-info',v).onclick=modelMenu;
  const box=$('.msgs',v);paint(box,S.apiMsgs);$('[data-chl]',v).onclick=chatsPage;$('[data-chn]',v).onclick=()=>Chx.create(apiView);
- const cmp=composer({ph:'Сообщение',chip:()=>'',onSend:async(t,f,fl,md)=>{const ch=Chx.cur;const m={r:'u',q:t,t:(f.length?f.join(', ')+'\n':'')+t};if(md==='deep')m.deep=1;S.apiMsgs.push(m);autoFact(t,'');$('.empty',box)?.remove();const el0=msgEl(m,1);box.append(el0);scr(box);cmp.busy(1);const pv0=actProv();m.parts=await readFiles((fl||[]).slice(0,6),!!pv0&&/anthropic\.com/.test(pv0.url));if(typeof Att!=='undefined')Att.paint(el0,m);if(m.parts.some(x=>x.k==='image')&&typeof Caps!=='undefined'&&Caps.vision&&Caps.vision(pv0)===false)toast('Эта модель не видит фото: выберите модель со значком «Зрение»');Chx.busy=1;try{Chx.save(ch);await(md==='image'&&typeof Tools!=='undefined'?Tools.image(ch,box,t):respond(ch.msgs,box,'['+p.model+'] '))}finally{Chx.busy=0;Chx.save(ch);cmp.busy(0)}}});
+ const cmp=composer({ph:'Сообщение',chip:()=>'',onSend:async(t,f,fl,md)=>{const ch=Chx.cur;const m={r:'u',q:t,t:(f.length?f.join(', ')+'\n':'')+t};if(md==='deep')m.deep=1;S.apiMsgs.push(m);autoFact(t,'');$('.empty',box)?.remove();const el0=msgEl(m,1);box.append(el0);scr(box);cmp.busy(1);const pv0=actProv();m.parts=await readFiles((fl||[]).slice(0,6),!!pv0&&/anthropic\.com/.test(pv0.url));if(typeof Att!=='undefined')Att.paint(el0,m);if(m.parts.some(x=>x.k==='image')&&(typeof Vision!=='undefined'?Vision.route(pv0)==='none':(typeof Caps!=='undefined'&&Caps.vision&&Caps.vision(pv0)===false)))toast('Эта модель не видит фото, и нет провайдера с зрением: добавьте, например, Gemini или GPT-4o, или выберите модель со значком «Зрение»');Chx.busy=1;try{Chx.save(ch);await(md==='image'&&typeof Tools!=='undefined'?Tools.image(ch,box,t):respond(ch.msgs,box,'['+p.model+'] '))}finally{Chx.busy=0;Chx.save(ch);cmp.busy(0)}}});
  v.append(cmp);Chat.cmp=cmp;Hooks.run('chat:rendered',v);if(PEND){cmp.setText(PEND);PEND=''}}

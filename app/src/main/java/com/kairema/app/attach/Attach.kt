@@ -146,7 +146,8 @@ class Attach(private val act: Activity, private val web: WebView) {
         // Архив: распаковываем в папку агента и даём модели текст (список файлов и тексты).
         if (zipLike) {
             val folder = unpackToWorkspace(name, bytes)
-            sendBytes(id, name, "text/plain", "", ZipText.toText(name, bytes, folder).toByteArray(Charsets.UTF_8))
+            // Если архив распакован в папку агента, в сообщение идёт только список: файлы агент читает сам (без лимита текста в запросе)
+            sendBytes(id, name, "text/plain", "", ZipText.toText(name, bytes, folder, withContent = folder == null).toByteArray(Charsets.UTF_8))
             return
         }
         val pdf = mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)

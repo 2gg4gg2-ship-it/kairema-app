@@ -1,0 +1,5 @@
+/* Ожидание ответа модели: строка статуса в пузыре (класс .wait) и точка, которая мерцает */
+.wait{color:var(--tx2);font-style:italic}
+.wait::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:middle;animation:kwait 1.2s ease-in-out infinite}
+@keyframes kwait{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.wait::before{animation:none}}

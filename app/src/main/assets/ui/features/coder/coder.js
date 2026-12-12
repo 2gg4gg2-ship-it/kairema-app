@@ -5,7 +5,7 @@
    всё или ничего), write_file, run_command, update_plan, web_fetch (чтение веб-страниц), task (подагент: читает и ищет в отдельном контексте).
    Инструкции проекта: файл KAIREMA.md, AGENTS.md или CLAUDE.md в корне папки проекта читается и добавляется в системный запрос (опция cfg.instr).
    Хуки (.kairema/hooks.json, выключены по умолчанию), навыки (/init /review /tests /continue и .kairema/skills/*.md), журнал действий прошлых запусков в истории,
-   read_image (картинка из проекта, до 400 КБ, если у модели есть зрение).
+   read_image (картинка из проекта, до 400 КБ; если модель не видит, вернётся описание другой моделью).
    Расширения: Coder.register({defs,has,call,meta,ready}) — так подключаются MCP-серверы (features/mcp/mcp.js).
    Где выполняется: Termux, если он установлен и разрешён (git, python, node…), иначе песочница приложения (Shell.kt, без git и python).
    Подтверждения (как у Codex): «Только чтение» · «Спрашивать» · «Правки сами» · «Полный авто». Опасные команды спрашиваются всегда.
@@ -50,7 +50,7 @@ const Coder=(()=>{
   {name:'web_fetch',description:'Читает веб-страницу или документацию по адресу и возвращает текст (HTML превращается в читаемый текст со ссылками). Для длинных страниц используй start (смещение в знаках) и max_chars. Только чтение; пользователь подтверждает доступ к новому сайту.',parameters:P({url:{type:'string'},start:{type:'integer'},max_chars:{type:'integer',description:'по умолчанию 15000, максимум 40000'}},['url'])},
   {name:'task',description:'Запускает подагента с чистым контекстом: он сам читает файлы, ищет по проекту и открывает веб-страницы (только чтение, ничего не правит и не запускает) и возвращает краткий отчёт. Используй для исследования большого кода, поиска нужных мест и чтения документации, чтобы не засорять основной контекст. В prompt опиши задачу полностью: подагент не видит этот разговор. Несколько вызовов task в одном ответе выполняются параллельно.',parameters:P({description:{type:'string',description:'короткое название, 3–6 слов'},prompt:{type:'string',description:'полное задание и что именно вернуть в отчёте'}},['description','prompt'])},
   {name:'skill',description:'Загружает инструкцию навыка по имени (список навыков есть в системном запросе). Выполни её задание.',parameters:P({name:{type:'string'}},['name'])},
-  {name:'read_image',description:'Показывает тебе изображение из папки проекта (png, jpg, webp, gif, до 400 КБ), например скриншот ошибки. Работает, если у модели есть зрение. Изображение придёт следующим сообщением.',parameters:P({path:{type:'string'}},['path'])},
+  {name:'read_image',description:'Показывает тебе изображение из папки проекта (png, jpg, webp, gif, до 400 КБ), например скриншот ошибки. Если модель видит картинки, изображение придёт следующим сообщением. Если не видит, вернётся описание, которое составит другая модель: повторно вызывать не нужно.',parameters:P({path:{type:'string'}},['path'])},
   {name:'update_plan',description:'Ведёт список задач для пользователя. Для работы из 3 и более шагов сначала составь план и обновляй статусы по ходу (pending, doing, done). Каждый вызов передаёт список целиком.',parameters:P({items:{type:'array',items:{type:'object',properties:{text:{type:'string'},status:{type:'string',enum:['pending','doing','done']}},required:['text','status']}}},['items'])},
   {name:'run_command',description:'Выполняет команду оболочки в папке проекта (каждый вызов в новой оболочке, cd не сохраняется; делай «cd sub && …»). Только неинтерактивные команды, которые завершаются. Возвращает вывод и код выхода.',parameters:P({command:{type:'string'},timeout:{type:'integer',description:'секунд, по умолчанию 120, максимум 600'}},['command'])}];
  const ext=[];
@@ -192,11 +192,18 @@ const Coder=(()=>{
    return 'применено правок: '+a.edits.length+', файлов: '+txt.size+' ('+[...txt.keys()].join(', ')+')'}
   if(n==='skill'){if(!a.name)bad('name');const b=await getSkill(String(a.name).replace(/^\//,''));if(b===null)throw new Error('навык не найден: '+a.name);return b}
   if(n==='read_image'){if(!a.path)bad('path');
-   if(typeof Caps!=='undefined'&&Caps.vision&&Caps.vision(actProv())===false)throw new Error('выбранная модель не умеет видеть изображения: выберите модель со значком «Зрение»');
    const p=rel(a.path);if(!p)throw new Error('путь вне папки проекта');
    const mt=/\.(png|jpe?g|webp|gif)$/i.exec(p);if(!mt)throw new Error('поддерживаются png, jpg, webp, gif');
    const mime='image/'+({jpg:'jpeg',jpeg:'jpeg',png:'png',webp:'webp',gif:'gif'})[mt[1].toLowerCase()];
-   const b=await b64chunks(p);pendImg.push({path:p,mime,data:b});
+   const b=await b64chunks(p);
+   /* Модель без зрения: картинку описывает другая модель из подключённых провайдеров, описание приходит в результат инструмента */
+   const route=typeof Vision!=='undefined'?Vision.route(actProv()):'native';
+   if(route==='none')throw new Error('выбранная модель не умеет видеть изображения, и нет подключённого провайдера с зрением. Скажи пользователю, что нужно добавить такого провайдера или выбрать модель со значком «Зрение»');
+   if(route==='desc'){
+    const h=Vision.helper();
+    const desc=await Vision.describe({name:p,mime,data:b},h);
+    return 'Описание изображения «'+p+'» (составила другая модель «'+(h.name||h.model)+'», возможны неточности):\n'+desc}
+   pendImg.push({path:p,mime,data:b});
    return 'изображение «'+p+'» передано тебе следующим сообщением ('+Math.round(b.length*.75/1024)+' КБ)'}
   if(n==='web_fetch'){if(!a.url)bad('url');return trunc(await Web.page(a),45000)}
   if(n==='write_file'){if(!a.path)bad('path');if(typeof a.content!=='string')bad('content');const p=rel(a.path);if(!p)throw new Error('путь вне папки проекта');
@@ -215,22 +222,36 @@ const Coder=(()=>{
  /* Запросы к модели: общий вызов для главного цикла и подагентов. */
  let stopped=0;const live=new Set();
  const NETRE=/нет соединения|время ожидания|ошибка сети|ошибка 5\d\d|лимит запросов|timeout|timed out|connection|reset|broken pipe|unexpected end|stream|unreachable/i;
- let netNote=null,NET_TRIES=7,NET_BASE=3;
+ let netNote=null,NET_TRIES=4,NET_BASE=3,keepText='';
+ /* Текст, уже показанный до обрыва, остаётся видимым, а статус выводится под ним. */
+ const showNet=t=>{if(netNote)netNote(keepText?keepText+'\n\n'+t:t)};
  const nap=async ms=>{const t0=Date.now();while(!stopped&&Date.now()-t0<ms)await new Promise(r=>setTimeout(r,400))};
+ /* Обрыв посреди ответа: уже написанное сохраняется, повтор просит модель продолжить с того места.
+    Вызовы инструментов, которые не успели прийти, теряются: модель повторит их при продолжении. */
  async function llm(p,anth,sys,conv,tools,onText){
+  let base='',c2=conv;
   for(let a=0;;a++){
-   try{return await llm1(p,anth,sys,conv,tools,onText)}
+   let cur='';
+   const wrap=t=>{cur=t;if(onText)onText(base+t)};
+   try{
+    const r=await llm1(p,anth,sys,c2,tools,wrap);
+    keepText='';
+    return{text:base+r.text,calls:r.calls,cut:r.cut}}
    catch(e){
     const msg=String(e&&e.message||e);
+    keepText='';
     if(stopped||a>=NET_TRIES||!NETRE.test(msg))throw e;
+    if(cur.trim()){base+=cur;c2=conv.concat([{role:'assistant',content:base.replace(/\s+$/,'')},{role:'user',content:'Связь прервалась посреди ответа. Продолжи ровно с того места, без повтора уже написанного.'}])}
+    keepText=base;
     const sec=Math.min(60,NET_BASE*Math.pow(2,a));
-    for(let r=sec;r>0&&!stopped;r--){if(netNote)netNote('Нет связи с моделью ('+msg.slice(0,70)+'). Повтор '+(a+1)+'/'+NET_TRIES+' через '+r+' с… Остановить — кнопка «Стоп».');await nap(1000)}
+    for(let r=sec;r>0&&!stopped;r--){showNet('Нет связи с моделью ('+msg.slice(0,70)+'). Повтор '+(a+1)+'/'+NET_TRIES+' через '+r+' с… Остановить — кнопка «Стоп».');await nap(1000)}
     if(stopped)throw e}}}
  async function llm1(p,anth,sys,conv,tools,onText){
   let text='',calls=[],cut=0;
-  const prov={id:p.id,url:p.url,model:p.model,system:sys,think:0,notify:0};if(tools&&tools.length)prov.tools=dmap(tools,anth);
+  const prov={id:p.id,url:p.url,model:p.model,system:sys,think:0,notify:0,status:1};if(tools&&tools.length)prov.tools=dmap(tools,anth);
   const out=anth?toAnth(conv):toOAI(conv);
   const h=Native.run('chat',[JSON.stringify(prov),JSON.stringify(out)],t=>{const c=t.charCodeAt(0);
+   if(c===5){showNet(t.slice(1));return}
    if(c===3){cut=1;return}if(c===2||c===1)return;
    if(c===4){try{calls=JSON.parse(t.slice(1))}catch(e){}return}
    text+=t;if(onText)onText(text)});
@@ -288,6 +309,7 @@ const Coder=(()=>{
  /* ---- Основной цикл ---- */
  async function respond(msgs,box,tag){
   const p=actProv(),anth=/anthropic\.com/.test(p.url);
+  if(typeof Vision!=='undefined')await Vision.prepare(msgs,p);
   const m={r:'a',t:'',ag:[]};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
   const redraw=()=>{cardsFor(d,m);scl(box)};
   const add=s=>{m.ag.push(s);redraw();return s};

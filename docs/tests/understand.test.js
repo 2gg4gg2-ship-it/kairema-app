@@ -48,7 +48,8 @@ const ask=async txt=>{searches.length=0;plans.length=0;finals.length=0;
  // --- зрение модели
  assert.equal(ev("Caps.vision({id:'x',model:'claude-3-5-sonnet',url:'https://api.anthropic.com'})"),true);
  assert.equal(ev("Caps.vision({id:'x',model:'gpt-4o-mini',url:'https://api.openai.com/v1'})"),true);
- assert.equal(ev("Caps.vision({id:'x',model:'deepseek-chat',url:'https://api.deepseek.com'})"),null,'unknown is not blocked');
+ assert.equal(ev("Caps.vision({id:'x',model:'deepseek-chat',url:'https://api.deepseek.com'})"),false,'текстовая модель: картинку описывает Vision (0.49.0)');
+ assert.equal(ev("Caps.vision({id:'x',model:'my-model',url:'https://x.example/v1'})"),null,'неизвестная: null, картинку описывает Vision');
  ev("Caps.learn('pr',[{id:'m1',vis:true},{id:'m2',vis:false}])");
  assert.equal(ev("Caps.vision({id:'pr',model:'m1',url:'https://openrouter.ai/api/v1'})"),true);
  assert.equal(ev("Caps.vision({id:'pr',model:'m2',url:'https://openrouter.ai/api/v1'})"),false,'provider says no vision');
@@ -56,7 +57,7 @@ const ask=async txt=>{searches.length=0;plans.length=0;finals.length=0;
  const tc=JSON.parse(ev("(()=>{const o=Caps.vision;Caps.vision=()=>false;const r=toContent({r:'u',t:'что тут?',parts:[{k:'image',name:'a.jpg',mime:'image/jpeg',data:'AA'}]},false,'');Caps.vision=o;return JSON.stringify(r)})()"));
  assert(!tc.some(b=>b.type==='image_url'),'image withheld');assert(tc.find(b=>b.type==='text').text.includes('не умеет видеть изображения'));
  const tv=JSON.parse(ev("JSON.stringify(toContent({r:'u',t:'что тут?',parts:[{k:'image',name:'a.jpg',mime:'image/jpeg',data:'AA'}]},false,''))"));
- assert(tv.some(b=>b.type==='image_url'),'image sent when vision is not known to be missing');
+ assert(tv.some(b=>b.type==='image_url'),'image sent when vision is not known to be missing and no helper exists');
  // --- определение картинок по расширению (у части галерей type пустой)
  assert.equal(ev("isImgF({type:'',name:'IMG_1.JPG'})"),true);assert.equal(ev("isImgF({type:'',name:'notes.txt'})"),false);
  // --- плитки вложений

@@ -154,7 +154,7 @@ const Tools=(()=>{
   const native=!sp&&!!api.webKind(pv);
   if(!sp&&!native){
    [...STEPS].forEach(([k])=>mark(k,'bad'));
-   return{src:[],serr:'для исследования нужен провайдер поиска (Tavily, Brave, Serper, Exa, You.com, Firecrawl) или модель со встроенным поиском (OpenRouter, Claude)',native:false}}
+   return{src:[],serr:'для исследования нужен провайдер поиска (Tavily, Brave, Serper, Exa, You.com, Firecrawl или свой с адресом API) или модель со встроенным поиском (OpenRouter, Claude)',native:false}}
   const yr=new Date().getFullYear(),q0=question.replace(/\s+/g,' ').trim().slice(0,240);
   let qs=[];
   if(native){mark('plan','done','');mark('search','active',L('Модель ищет сама'));mark('pick','pending','')}

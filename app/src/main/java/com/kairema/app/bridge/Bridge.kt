@@ -3,6 +3,7 @@ package com.kairema.app.bridge
 import android.content.Context
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.kairema.app.search.GenericSearch
 import com.kairema.app.search.WebRelevance
 import com.kairema.app.data.SecureKeys
 import com.kairema.app.service.KeepAliveService
@@ -22,7 +23,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +35,11 @@ import java.util.concurrent.TimeUnit
  * Интерфейс передаёт только id провайдера, сам ключ читается здесь из Keystore.
  * Поддерживаются OpenAI-совместимые API и Anthropic.
  */
+/** Сколько ждём первый кусок ответа модели, прежде чем отменить запрос и повторить. */
+private const val FIRST_BYTE_SEC = 25L
+/** Всего попыток, если модель молчит. */
+private const val FIRST_TRIES = 3
+
 class Bridge(private val ctx: Context, private val web: WebView) {
 
     private val http = OkHttpClient.Builder()
@@ -46,6 +55,8 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
     private val pool = Executors.newCachedThreadPool()
+    /** Таймер ожидания первого куска и строка статуса «жду ответ». */
+    private val watchdog = Executors.newScheduledThreadPool(2)
     /** Начало ответа для уведомления «ответ готов»: только основные ответы чата (в запросе notify=1). */
     private val previews = ConcurrentHashMap<String, StringBuilder>()
     private val calls = ConcurrentHashMap<String, Call>()
@@ -382,12 +393,45 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             try {
                 val p = JSONObject(provider)
                 if (p.optInt("notify", 0) == 1) previews[reqId] = StringBuilder()
-                val anthropic = p.getString("url").contains("anthropic.com")
-                var first = open(reqId, p, JSONArray(messages), null)
+                // Статус «жду ответ» показываем в чате (notify) и в агенте (status), другим вызовам он не нужен.
+                val status = p.optInt("notify", 0) == 1 || p.optInt("status", 0) == 1
+                for (attempt in 1..FIRST_TRIES) {
+                    // true: модель FIRST_BYTE_SEC секунд молчала и ничего не прислала, запрос отменён: повторяем.
+                    // На последней попытке таймера нет: медленная модель всё равно ответит, остановить можно кнопкой «Стоп».
+                    if (!chatOnce(reqId, p, messages, attempt, status, watch = attempt < FIRST_TRIES)) break
+                    push(reqId, "\u0005Модель молчит $FIRST_BYTE_SEC с. Повтор ${attempt + 1}/$FIRST_TRIES…")
+                }
+            } catch (e: Exception) {
+                done(reqId, netError(e))
+            }
+        }
+    }
+
+    private fun waitText(attempt: Int, sec: Long): String =
+        if (attempt == 1) "Жду ответ модели: $sec с" else "Повтор $attempt/$FIRST_TRIES: жду ответ модели, $sec с"
+
+    /** Один запрос к модели. Если FIRST_BYTE_SEC секунд не пришло ни одного куска, запрос отменяется и возвращается true. */
+    private fun chatOnce(reqId: String, p: JSONObject, messages: String, attempt: Int, status: Boolean, watch: Boolean): Boolean {
+        val got = AtomicBoolean(false)
+        val silent = AtomicBoolean(false)
+        val callRef = AtomicReference<Call?>(null)
+        val t0 = System.currentTimeMillis()
+        val ticker = if (status) watchdog.scheduleAtFixedRate(Runnable {
+            if (!got.get()) push(reqId, "\u0005" + waitText(attempt, (System.currentTimeMillis() - t0) / 1000))
+        }, 1, 1, TimeUnit.SECONDS) else null
+        val killer = if (watch) watchdog.schedule(Runnable {
+            if (!got.get()) {
+                silent.set(true)
+                callRef.get()?.cancel()
+            }
+        }, FIRST_BYTE_SEC, TimeUnit.SECONDS) else null
+        try {
+            val anthropic = p.getString("url").contains("anthropic.com")
+                var first = open(reqId, p, JSONArray(messages), null, onCall = { callRef.set(it) })
                 // Старые модели Claude не принимают большой max_tokens: повторяем с 4096.
                 if (anthropic && first.code == 400 && first.peekBody(2000).string().contains("max_tokens")) {
                     first.close()
-                    first = open(reqId, p, JSONArray(messages), 4096)
+                    first = open(reqId, p, JSONArray(messages), 4096, onCall = { callRef.set(it) })
                 }
                 first.use { resp ->
                     if (!resp.isSuccessful) {
@@ -403,6 +447,11 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                     val tc = ToolCalls() // вызовы инструментов (режим агента)
                     while (true) {
                         val line = src.readUtf8Line() ?: break
+                        // Первый кусок пришёл: таймер ожидания и статус больше не нужны.
+                        if (!got.getAndSet(true)) {
+                            ticker?.cancel(false)
+                            killer?.cancel(false)
+                        }
                         if (!line.startsWith("data:")) continue
                         val data = line.substring(5).trim()
                         if (data == "[DONE]") break
@@ -481,10 +530,15 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                     }
                     done(reqId, null)
                 }
+                return false
             } catch (e: Exception) {
+                if (silent.get() && !got.get()) return true
                 done(reqId, netError(e))
+                return false
+            } finally {
+                ticker?.cancel(false)
+                killer?.cancel(false)
             }
-        }
     }
 
     /** Создание изображения. OpenRouter: chat/completions с modalities, остальные: /images/generations. Ответ: JSON {mime, b64}. */
@@ -589,20 +643,72 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                     ?: throw IllegalStateException("ключ не найден на устройстве")
                 val url = p.getString("url").trim()
                 val deep = p.optBoolean("deep", false)
-                val call = http.newCall(buildSearchRequest(url, key, WebRelevance.cleanQuery(query), deep))
-                calls[reqId] = call
-                call.execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        done(reqId, errorText(resp))
-                        return@use
+                val q = WebRelevance.cleanQuery(query)
+                val known = KNOWN_SEARCH.any { url.contains(it) }
+                // Известные сервисы идут по своей схеме. Любой другой адрес: несколько вариантов запроса по очереди,
+                // разбор ищет список результатов в самом ответе (GenericSearch).
+                val reqs = if (known) listOf(buildSearchRequest(url, key, q, deep)) else genericSearchRequests(url, key, q, if (deep) 8 else 5)
+                val client = if (known) http else fastHttp
+                var first: String? = null // первая ошибка важнее: дальше пробуются другие формы запроса
+                var ok = false
+                for (rq in reqs) {
+                    val call = client.newCall(rq)
+                    calls[reqId] = call
+                    ok = try {
+                        call.execute().use { resp ->
+                            if (!resp.isSuccessful) {
+                                if (first == null) first = errorText(resp)
+                                return@use false
+                            }
+                            val raw = resp.body!!.string()
+                            if (known) {
+                                push(reqId, WebRelevance.filter(parseSearch(url, raw), query))
+                                return@use true
+                            }
+                            if (!GenericSearch.isJson(raw)) {
+                                if (first == null) first = "сервис поиска ответил не JSON: проверьте адрес API"
+                                return@use false
+                            }
+                            push(reqId, WebRelevance.filter(GenericSearch.results(raw).toString(), query))
+                            true
+                        }
+                    } catch (e: IOException) {
+                        if (first == null) first = netError(e)
+                        false
                     }
-                    push(reqId, WebRelevance.filter(parseSearch(url, resp.body!!.string()), query))
-                    done(reqId, null)
+                    if (ok) break
                 }
+                done(reqId, if (ok) null else (first ?: "поиск не ответил"))
             } catch (e: Exception) {
                 done(reqId, netError(e))
             }
         }
+    }
+
+    /** Сервисы поиска со своей схемой запроса и разбора. Остальные адреса идут через общий путь (genericSearchRequests). */
+    private val KNOWN_SEARCH = listOf("tavily.com", "exa.ai", "firecrawl.dev", "you.com", "ydc-index.io", "keirolabs", "brave.com", "serper.dev")
+
+    /**
+     * Неизвестный сервис поиска: три варианта по очереди. POST JSON с ключом в Authorization, POST JSON с X-API-Key,
+     * GET с параметром q и ключом в Authorization. Ключ уходит только на адрес, который ввёл пользователь.
+     */
+    private fun genericSearchRequests(url: String, key: String, query: String, n: Int): List<Request> {
+        val json = "application/json".toMediaType()
+        val base = url.toHttpUrl()
+        val body = JSONObject()
+            .put("query", query).put("q", query)
+            .put("max_results", n).put("num", n).put("count", n).put("limit", n)
+            .toString().toRequestBody(json)
+        val get = base.newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("query", query)
+            .addQueryParameter("count", n.toString())
+            .build()
+        return listOf(
+            Request.Builder().url(base).header("Authorization", "Bearer $key").post(body).build(),
+            Request.Builder().url(base).header("X-API-Key", key).post(body).build(),
+            Request.Builder().url(get).header("Authorization", "Bearer $key").header("Accept", "application/json").build()
+        )
     }
 
     // Ключ уходит только на настоящие адреса поддерживаемых провайдеров, а не на введённый URL.
@@ -658,7 +764,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                 .header("X-API-KEY", key)
                 .post(JSONObject().put("q", query).put("num", n).toString().toRequestBody(json))
                 .build()
-            else -> throw IllegalStateException("поддерживаются Tavily, Brave Search, Serper, Exa, You.com, Firecrawl и Keiro")
+            else -> throw IllegalStateException("неизвестный сервис поиска")
         }
     }
 
@@ -800,7 +906,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
     }
 
     /** fast = true: короткое ожидание (проверка ключа); иначе долгое, для ответов чата. */
-    private fun open(reqId: String, p: JSONObject, msgs: JSONArray, maxTokens: Int?, fast: Boolean = false): Response {
+    private fun open(reqId: String, p: JSONObject, msgs: JSONArray, maxTokens: Int?, fast: Boolean = false, onCall: ((Call) -> Unit)? = null): Response {
         val key = SecureKeys.load(ctx, p.getString("id"))
             ?: throw IllegalStateException("ключ не найден на устройстве")
         var base = normBase(p.getString("url"))
@@ -866,6 +972,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                 .build()
         )
         calls[reqId] = call
+        onCall?.invoke(call)
         return call.execute()
     }
 
@@ -882,7 +989,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
 
     private fun push(id: String, text: String) {
         val pv = previews[id]
-        if (pv != null && pv.length < 240 && !text.startsWith("\u0001") && !text.startsWith("\u0002") && !text.startsWith("\u0004")) pv.append(text)
+        if (pv != null && pv.length < 240 && !text.startsWith("\u0001") && !text.startsWith("\u0002") && !text.startsWith("\u0004") && !text.startsWith("\u0005")) pv.append(text)
         js("KairemaNative.chunk(${JSONObject.quote(id)},${JSONObject.quote(text)})")
     }
 

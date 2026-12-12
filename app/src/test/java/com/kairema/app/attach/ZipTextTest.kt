@@ -129,4 +129,12 @@ class ZipTextTest {
         assertTrue(t.contains("ПАПКА АГЕНТА: «kairema-work/w»"))
         assertTrue(t.contains("read_file"))
     }
+
+    @Test fun listingWithoutContentKeepsNamesOnly() {
+        val t = ZipText.toText("p.zip", zip("src/Main.kt" to "SECRET_TEXT_123".toByteArray()), "kairema-work/p", withContent = false)
+        assertTrue(t.contains("- src/Main.kt"))
+        assertTrue(t.contains("ПАПКА АГЕНТА: «kairema-work/p»"))
+        assertFalse(t.contains("SECRET_TEXT_123"))
+        assertFalse(t.contains("СОДЕРЖИМОЕ"))
+    }
 }

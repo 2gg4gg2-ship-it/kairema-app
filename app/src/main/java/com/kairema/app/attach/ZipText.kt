@@ -36,7 +36,8 @@ object ZipText {
     private val SKIP_DIRS = setOf(".git", "node_modules", "build", ".gradle", ".idea", "__pycache__", ".venv", "venv")
 
     /** Текст для модели. name: имя архива; folder: папка агента, куда распакован архив (или null); lim: лимиты. */
-    fun toText(name: String, zip: ByteArray, folder: String? = null, lim: ZipLimits = ZipLimits()): String {
+    /** withContent = false: только список файлов (архив уже распакован в папку агента, файлы он читает инструментами). */
+    fun toText(name: String, zip: ByteArray, folder: String? = null, lim: ZipLimits = ZipLimits(), withContent: Boolean = true): String {
         // Настоящий zip всегда начинается с «PK». Без этого ZipInputStream считает любой файл пустым архивом.
         if (zip.size < 4 || zip[0] != 'P'.code.toByte() || zip[1] != 'K'.code.toByte()) {
             return "Архив «$name» не удалось прочитать: это не zip или он повреждён. Скажи пользователю, что содержимое архива ты не видишь."
@@ -76,6 +77,7 @@ object ZipText {
                     }
                     included++
                     listing.append("- ").append(path).append(" (").append(kb(raw.size)).append(")\n")
+                    if (!withContent) continue
                     if (body.length < lim.maxTextChars) {
                         body.append("\n===== ").append(path).append(" =====\n").append(text).append('\n')
                     } else {
@@ -87,15 +89,19 @@ object ZipText {
             return "Архив «$name» не удалось прочитать: это не zip или он повреждён. Скажи пользователю, что содержимое архива ты не видишь."
         }
         val head = StringBuilder()
-        head.append("АРХИВ «").append(name).append("». Ниже список файлов и содержимое текстовых файлов.\n")
+        head.append("АРХИВ «").append(name).append(if (withContent) "». Ниже список файлов и содержимое текстовых файлов.\n" else "». Ниже список файлов.\n")
         if (folder != null) {
             head.append("ПАПКА АГЕНТА: «").append(folder).append("». Архив распакован туда целиком, кроме служебных папок. ")
                 .append("В режиме агента-программиста файлы открываются инструментами list_dir, read_file и search.\n")
         }
-        head.append("Файлов в архиве: ").append(seen).append(", текстовых передано: ").append(included)
+        head.append("Файлов в архиве: ").append(seen).append(if (withContent) ", текстовых передано: " else ", текстовых: ").append(included)
             .append(", пропущено: ").append(skipped).append('.')
         if (truncated) head.append(" Архив большой: часть файлов не передана.")
         head.append("\n\nСПИСОК ФАЙЛОВ:\n").append(listing)
+        if (!withContent) {
+            head.append("\nСодержимое файлов в сообщение не вставлено: архив уже распакован в папку агента, нужные файлы открывай инструментами read_file и search.\n")
+            return head.toString()
+        }
         head.append("\nСОДЕРЖИМОЕ:")
         return head.toString() + body.toString()
     }
