@@ -1,6 +1,6 @@
 """Тест 0.29.0: качество ответов для слабых моделей, фильтр иероглифов, плавная прокрутка при потоке, вкладка размышлений, масштаб предпросмотра.
 Запуск: python3 -I docs/tests/quality029.test.py [папка_скриншотов]"""
-import os, sys, tempfile
+import os, sys, tempfile, re
 from playwright.sync_api import sync_playwright
 UI = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../app/src/main/assets/ui/index.html'))
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='q29')
@@ -88,9 +88,9 @@ with sync_playwright() as p:
       const box=document.createElement('div');box.className='msgs';const d=document.createElement('div');d.className='msg';d.innerHTML='<div class="bd"></div>';box.append(d);document.body.append(box);
       const m={};Tools.thought(d,m,'Сначала подумаю '.repeat(40));
       const e=d.querySelector('details.think');const o1=e.open,s1=e.querySelector('summary').textContent;
-      Tools.thoughtDone(d);const s2=e.querySelector('summary').textContent;box.remove();return{o1,s1,s2}})()""")
-    check('размышления: по умолчанию свёрнуты (вкладка)', th['o1'] is False, th)
-    check('размышления: в заголовке счётчик, затем «Размышления»', 'Думает' in th['s1'] and 'симв' in th['s1'] and 'Размышление: ' in th['s2'], th)
+      Tools.thoughtDone(d);const s2=e.querySelector('summary').textContent;const o2=e.open;box.remove();return{o1,o2,s1,s2}})()""")
+    check('размышления: во время ответа открыты (хвост), после ответа свёрнуты', th['o1'] is True and th['o2'] is False, th)
+    check('размышления: в заголовке «Думаю», затем «Размышление: N с»', 'Думаю' in th['s1'] and re.search(r'Размышление: \d+ с$', th['s2']) is not None, th)
     # --- масштаб предпросмотра
     pg.evaluate("Art.preview('<!doctype html><html><body style=\"font-size:20px\">Привет<h1>Страница</h1></body></html>','Тест','','html')"); pg.wait_for_timeout(900)
     check('предпросмотр: кнопки масштаба есть', pg.locator('.art-z [data-zi]').count() == 1 and pg.locator('.art-z [data-zo]').count() == 1)

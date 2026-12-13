@@ -1,4 +1,4 @@
-"""Тест 0.53.0: размышления как у Claude. Длинный ход без пустых строк режется на шаги, заголовок «Думает… N с»,
+"""Тест 0.53.0: размышления как у Claude. Длинный ход без пустых строк режется на шаги, заголовок «Думаю» и N с,
 после ответа «Размышление: N с» и свёрнуто; агент («Кайрема», ход с инструментами) показывает размышления тем же блоком,
 а в ответ они не попадают. Правило для модели добавлено в системную подсказку.
 Мост подменён: модель отдаёт куски из сценария. Запуск: python3 -I docs/tests/think0530.test.py"""
@@ -60,12 +60,12 @@ with sync_playwright() as p:
       const box=document.createElement('div');box.className='msgs';const d=document.createElement('div');d.className='msg';d.innerHTML='<div class="bd"></div>';box.append(d);document.body.append(box);
       const m={};Tools.thought(d,m,%r);await new Promise(r=>setTimeout(r,60));
       const e=d.querySelector('details.think');const run=e.querySelector('summary').textContent;
-      await new Promise(r=>setTimeout(r,1100));const run2=e.querySelector('summary').textContent;
+      await new Promise(r=>setTimeout(r,2100));const run2=e.querySelector('summary').textContent;
       Tools.thoughtDone(d);const done=e.querySelector('summary').textContent;const open=e.open;const n=e.querySelectorAll('.tk-st').length;
       Tools.thoughtDone(d);const done2=e.querySelector('summary').textContent;box.remove();
       return{run,run2,done,open,n,done2}})()""" % LONG)
-    check('во время размышления: «Думает… N с»', 'Думает' in r['run'] and re.search(r'\d+ с', r['run']), r)
-    check('во время размышления: секунды растут', 'Думает' in r['run2'] and re.search(r'[2-9] с', r['run2']), r)
+    check('во время размышления: «Думаю» и N с', 'Думаю' in r['run'] and re.search(r'\d+ с', r['run']), r)
+    check('во время размышления: секунды растут', 'Думаю' in r['run2'] and re.search(r'[2-9] с', r['run2']), r)
     check('по окончании: «Размышление: N с»', re.search(r'Размышление: \d+ с', r['done']) is not None, r)
     check('по окончании: блок свёрнут', r['open'] is False, r)
     check('по окончании: шаги сохранены (больше 3)', r['n'] >= 4, r)

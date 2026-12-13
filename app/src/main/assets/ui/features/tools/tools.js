@@ -5,6 +5,7 @@
    Нативная часть: Bridge.image (картинки), Bridge.chat (параметры размышления).
    Убрать модуль: удалить папку features/tools и строки в index.html; «+» вернётся к обычному списку вложений. */
 i18nAdd({"симв.":"chars"});
+i18nAdd({"Думаю":"Thinking"});
 i18nAdd({"шагов":"steps","Функции и вложения":"Features and attachments","Прикрепить":"Attach","Функции":"Features","Фото из галереи":"Photo from gallery","Камера":"Camera","Файлы":"Files","Создать изображение":"Create an image","Опишите картинку, она создаётся сразу":"Describe the picture, it is created right away","Глубокое исследование":"Deep research","Несколько поисков и подробный отчёт с источниками":"Several searches and a detailed report with sources","Думать":"Think","Размышление перед ответом (Thinking)":"Reasoning before the answer (Thinking)","Быстрый ответ":"Quick answer","Без долгих размышлений (Instant)":"No long reasoning (Instant)","Поиск в интернете":"Web search","Шаблоны промтов":"Prompt templates","Опишите изображение":"Describe the image","О чём провести исследование?":"What should be researched?","Думает…":"Thinking…","Размышления":"Reasoning","Создаю изображение…":"Creating the image…","Не удалось создать изображение: ":"Could not create the image: ","Модель для картинок":"Image model","Укажите модель, которая умеет создавать изображения. Её можно изменить, нажав на метку «Создать изображение».":"Enter a model that can create images. You can change it by tapping the “Create an image” label.","Название модели":"Model name","Сохранить":"Save","Сохранено в «Загрузки»":"Saved to Downloads","Поделиться":"Share","Планирую исследование…":"Planning the research…","Для глубокого исследования подключите провайдера поиска (Настройки)":"Connect a search provider (Settings) for deep research","Создание изображений работает только в приложении":"Image creation works only in the app","Anthropic не создаёт изображения. Подключите другого провайдера, например OpenRouter или OpenAI":"Anthropic does not create images. Connect another provider, for example OpenRouter or OpenAI","Эта модель не создаёт изображения. Выберите модель с меткой «Картинки»":"This model does not create images. Choose a model tagged “Images”","Модель сама не размышляет: к запросу добавится просьба рассуждать по шагам":"The model does not reason natively: the request will ask it to think step by step","Модель сама не размышляет: к запросу добавится просьба ответить сразу и кратко":"The model does not reason natively: the request will ask for a short, direct answer"});
 i18nAdd({"Think есть у модели":"Model has Think","Своего Think нет, просим по шагам":"No own Think, asked step by step","Своего Think нет, просим кратко":"No own Think, asked to be brief","Свой поиск у модели есть":"Model has its own search","Своего поиска у модели нет":"Model has no own search","Поиск":"Search","Режим":"Mode","Фото":"Photo","Из галереи":"From gallery","Снять сейчас":"Take a photo","Файл":"File","PDF, текст, таблица":"PDF, text, spreadsheet","Изображение":"Image","Нарисовать по описанию":"Draw from a description","Отчёт с источниками":"Report with sources","Рассуждает перед ответом":"Reasons before answering","Попросим рассуждать по шагам":"We will ask it to reason step by step","Без долгих раздумий":"No long reasoning","Попросим ответить кратко":"We will ask for a short answer","Свежие данные из сети":"Fresh data from the web","Эта модель не рисует":"This model cannot draw","Нужен провайдер поиска":"Search provider needed","Эта модель не рисует. Выберите модель с меткой «Картинки»":"This model cannot draw. Pick a model tagged “Images”","Для исследования подключите провайдера поиска (Настройки)":"Connect a search provider (Settings) for research","Для поиска подключите провайдера поиска (Настройки)":"Connect a search provider (Settings) for search"});
 const Tools=(()=>{
@@ -104,28 +105,28 @@ const Tools=(()=>{
   return out};
  api.thought=(d,m,t)=>{
   let e=d._th;
-  if(!e){e=el(`<details class="think"><summary><span class="tk-sp"></span><span class="tk-t">${L('Думает…')}</span><span class="tk-s"></span><span class="tk-n"></span></summary><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;e._t0=Date.now();m.thinkOpen=m.thinkOpen||{};e._iv=setInterval(()=>{if(e._done||!e.isConnected){clearInterval(e._iv);return}$('.tk-t',e).textContent=L('Думает…')+' '+api.secs(e._t0)+' '+L('с')},1000)}
+  if(!e){e=el(`<details class="think" open><summary><span class="tk-g">✻</span><span class="tk-t">${L('Думаю')}</span><span class="tk-dots"><i></i><i></i><i></i></span><span class="tk-n"></span></summary><div class="tlive"></div><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;e._t0=Date.now();e._m=m;m.thinkOpen=m.thinkOpen||{};$('.tk-n',e).textContent='0 '+L('с');e._iv=setInterval(()=>{if(e._done||!e.isConnected){clearInterval(e._iv);return}$('.tk-n',e).textContent=api.secs(e._t0)+' '+L('с')},1000)}
   m.think=(m.think||'')+t;
-  if(!e._drawn){e._drawn=1;api.drawThink(d,m);return}
   if(e._raf)return;
-  e._raf=requestAnimationFrame(()=>{e._raf=0;api.drawThink(d,m)})};
+  e._raf=requestAnimationFrame(()=>{e._raf=0;api.drawLive(d,m)})};
+ /* Во время размышления: только хвост текста (последние ~10 строк), без разбора на шаги: это дешёвая перерисовка на каждом кадре */
+ api.plain=t=>String(t||'').replace(/\*\*|__|`/g,'').replace(/^#{1,6}\s+/gm,'').replace(/\n{2,}/g,'\n').trim();
+ api.drawLive=(d,m)=>{
+  const e=d._th;if(!e||e._done)return;
+  const tl=$('.tlive',e);tl.textContent=api.plain(m.think).slice(-1500);tl.scrollTop=tl.scrollHeight;
+  const b=d.parentNode;if(b&&b._stk!==false&&!b._tch&&b.scrollHeight-b.scrollTop-b.clientHeight<160)b.scrollTop=1e6};
+ /* После ответа: шаги строятся один раз, блок свёрнут */
  api.drawThink=(d,m)=>{
   const e=d._th;if(!e)return;const st=api.steps(m.think),tb=$('.tbody',e),op=m.thinkOpen=m.thinkOpen||{};
-  const last=st[st.length-1];
-  $('.tk-s',e).textContent=last?last.t:'';
-  $('.tk-n',e).textContent=st.length+' '+L('шагов')+' · '+m.think.length+' '+L('симв.');
-  /* перерисовываем только список: открытые шаги запоминаем по номеру */
   tb.textContent='';
   st.forEach((x,i)=>{const r=el('<div class="tk-st"><button type="button" class="tk-h"><i class="tk-d"></i><span></span></button><div class="tk-b"></div></div>');
    $('.tk-h span',r).textContent=x.t;const bd=$('.tk-b',r);bd.textContent=x.b;
-   const cur=i===st.length-1&&!e._done;if(cur)r.classList.add('cur');
    if(op[i])r.classList.add('open');
    $('.tk-h',r).onclick=ev=>{ev.preventDefault();op[i]=!op[i];r.classList.toggle('open',!!op[i])};
    if(!x.b||x.b===x.t)r.classList.add('nob');
    tb.append(r)});
-  if(e.open)tb.scrollTop=1e6;
-  const b=d.parentNode;if(b&&b._stk!==false&&!b._tch&&b.scrollHeight-b.scrollTop-b.clientHeight<160)b.scrollTop=1e6};
- api.thoughtDone=d=>{const e=d._th;if(!e||e._done)return;e._done=true;e._t1=Date.now();clearInterval(e._iv);e.open=false;$('.tk-t',e).textContent=L('Размышление')+': '+api.secs(e._t0,e._t1)+' '+L('с');e.classList.add('done');$$('.tk-st.cur',e).forEach(x=>x.classList.remove('cur'))};
+  if(e.open)tb.scrollTop=1e6};
+ api.thoughtDone=d=>{const e=d._th;if(!e||e._done)return;e._done=true;e._t1=Date.now();clearInterval(e._iv);e.open=false;$('.tk-t',e).textContent=L('Размышление')+': '+api.secs(e._t0,e._t1)+' '+L('с');e.classList.add('done');$('.tlive',e).textContent='';$('.tk-n',e).textContent='';if(e._m)api.drawThink(d,e._m)};
  /* Секунды размышления (для заголовка «Размышление: 42 с») */
  api.secs=(a,b)=>Math.max(1,Math.round(((b||Date.now())-a)/1000));
  /* Правило для модели: ход рассуждений короткими абзацами с заголовком в жирном, без сплошного текста */

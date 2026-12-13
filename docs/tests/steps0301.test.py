@@ -25,15 +25,15 @@ with sync_playwright() as p:
     check('шаги: без абзаца-простыни в заголовке (<=71 символ)', all(len(x) <= 71 for x in st), st)
     r = pg.evaluate("""(async()=>{
       const box=document.createElement('div');box.className='msgs';const d=document.createElement('div');d.className='msg';d.innerHTML='<div class="bd"></div>';box.append(d);document.body.append(box);
-      const m={};Tools.thought(d,m,%r);await new Promise(r=>setTimeout(r,80));
+      const m={};Tools.thought(d,m,%r);await new Promise(r=>setTimeout(r,80));Tools.thoughtDone(d);
       const e=d.querySelector('details.think');const sum=e.querySelector('summary').textContent;const n=e.querySelectorAll('.tk-st').length;
       const vis=getComputedStyle(e.querySelector('.tk-b')).display;
       e.open=true;e.querySelector('.tk-h').click();const vis2=getComputedStyle(e.querySelector('.tk-b')).display;
-      Tools.thought(d,m,'\\n\\nЕщё один шаг рассуждения');await new Promise(r=>setTimeout(r,80));
+      m.think+='\\n\\nЕщё один шаг рассуждения';Tools.drawThink(d,m);
       const n2=e.querySelectorAll('.tk-st').length,open1=e.querySelector('.tk-st').classList.contains('open');
-      Tools.thoughtDone(d);const done=e.querySelector('summary').textContent;box.remove();
+      const done=e.querySelector('summary').textContent;box.remove();
       return{sum,n,vis,vis2,n2,open1,done}})()""" % T)
-    check('сводка: последний шаг и счётчик шагов', 'Проверяю итог' in r['sum'] and 'шагов' in r['sum'] and 'Думает' in r['sum'], r)
+    check('сводка после ответа: «Размышление: N с», без счётчика шагов', 'Размышление: ' in r['sum'] and 'шагов' not in r['sum'], r)
     check('4 шага в списке, текст шага скрыт', r['n'] == 4 and r['vis'] == 'none', r)
     check('нажатие открывает текст шага, при добавлении он остаётся открытым', r['vis2'] != 'none' and r['n2'] == 5 and r['open1'], r)
     check('по окончании: «Размышления», без последнего шага в строке', 'Размышление: ' in r['done'] and 'Размышления' not in r['done'], r)
