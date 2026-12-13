@@ -301,7 +301,7 @@ with sync_playwright() as p:
     check('включённый агент показывает полосу над композером', pg.locator('.cdb').count() == 1 and 'Полный авто' in pg.locator('.cdb').inner_text(), pg.locator('.cdb').count())
     check('0.47.1: полоса агента без эмодзи', not __import__('re').search('[\U0001F300-\U0001FAFF]', pg.locator('.cdb').inner_text()), pg.locator('.cdb').inner_text())
     pg.locator('[data-coder]').click(); pg.wait_for_timeout(60)
-    check('0.47.1: при выключении полоса уходит с анимацией (класс out), потом удаляется', pg.evaluate("!!document.querySelector('.cdb.out')") and pg.evaluate("document.querySelector('[data-coder]').classList.contains('pop')"))
+    check('0.47.1: при выключении полоса уходит с анимацией (класс out), потом удаляется', pg.evaluate("!!document.querySelector('.cdb.out')") and pg.evaluate("document.querySelector('[data-coder]').classList.contains('bump')"))
     pg.wait_for_timeout(500)
     check('0.47.1: после анимации полосы нет, агент выключен', pg.locator('.cdb').count() == 0 and pg.evaluate("Coder.cfg.on") == 0)
     pg.locator('[data-coder]').click(); pg.wait_for_timeout(500)

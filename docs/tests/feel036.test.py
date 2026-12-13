@@ -14,7 +14,7 @@ if (window === window.top) {
  localStorage.setItem('kairema.providers.v1', JSON.stringify({c:[{id:'p1',name:'X',model:'claude-sonnet-4',url:'https://api.anthropic.com/v1',ok:true}],s:[]}));
  localStorage.setItem('kact','p1');
  window.__h=[];window.__osc=0;
- window.KairemaBridge = {hasKey:()=>true,cancel(){},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',chat(){},shell(){},setOrientation(){},haptic(n,l){window.__h.push(n+':'+l)}};
+ window.KairemaBridge = {hasKey:()=>true,cancel(){},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',chat(){},shell(){},setOrientation(){},haptic(...a){const x=a.length>2?a.slice(1):a;window.__h.push(x[0]+':'+x[1])}};
  const AC=function(){this.currentTime=0;this.state='running';this.destination={};this.resume=()=>{};
   this.createGain=()=>({gain:{value:1,setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}});
   this.createOscillator=()=>{window.__osc++;return{frequency:{},connect(){},start(){},stop(){}}}};
@@ -46,6 +46,8 @@ with sync_playwright() as p:
     check('настройки: строки «Вибро» и «Звуки»', pg.locator('[data-feel]').count() == 1 and pg.locator('[data-feels]').count() == 1)
     pg.evaluate("document.querySelector('[data-feel]').click()")  # 1 -> 2
     check('«Вибро» переключается на «Обычная»', pg.evaluate("document.querySelector('[data-feel] small').textContent") == 'Обычная')
+    pg.evaluate("document.querySelector('[data-feel]').click()")  # -> 3 «Сильная»
+    check('«Вибро» доходит до «Сильная» (уровень 3)', pg.evaluate("document.querySelector('[data-feel] small').textContent") == 'Сильная' and pg.evaluate("window.__h")[-1:] == ['done:3'], pg.evaluate("window.__h"))
     pg.evaluate("document.querySelector('[data-feel]').click()")  # -> 0
     pg.evaluate("window.__h.length=0;Hooks.run('chat:answer',{},document.body)")
     check('вибро выключено: вибрации нет', pg.evaluate("window.__h").count('done:0') == 0 and not [x for x in pg.evaluate("window.__h") if x.startswith('done')], pg.evaluate("window.__h"))

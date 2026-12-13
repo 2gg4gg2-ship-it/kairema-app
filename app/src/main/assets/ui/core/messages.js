@@ -69,25 +69,27 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
 const NB=window.KairemaBridge,Native=(()=>{const pend={};let n=0,tok='';
  /* Токен приложения (Kotlin: bridge/Guard.kt). Присылается главной странице при загрузке; фреймы предпросмотра HTML его не видят.
     Методы из GUARD требуют токен первым аргументом. Пока токена нет (браузер, тесты с подменой моста), аргументы идут как есть. */
- const GUARD=new Set(['saveKey','deleteKey','termux','termuxRequestPermission','termuxStatus','shell','verify','models','chat','image','search','inboxTake','attachPick','pdfPages','updCheck','updInstall','ghList','ghClone','shot','shotInline','shotPlay','shotInlinePlay','agentKeep','agentNotify','keysExport','keysImport','httpReq']);
+ const GUARD=new Set(['saveKey','deleteKey','termux','termuxRequestPermission','termuxStatus','shell','verify','models','chat','image','search','inboxTake','attachPick','pdfPages','updCheck','updInstall','ghList','ghClone','shot','shotInline','shotPlay','shotInlinePlay','agentKeep','agentNotify','keysExport','keysImport','httpReq','sound','haptic']);
  /* Методы выбора файлов лежат в отдельном мосте KairemaAttach (Kotlin: attach/Attach.kt) */
  const OWN=new Set(['attachPick','pdfPages']);
  const call=(fn,...a)=>{const o=OWN.has(fn)?window.KairemaAttach:NB;return GUARD.has(fn)&&tok?o[fn](tok,...a):o[fn](...a)};
  /* Куски потока из Kotlin. Подряд идущий текст склеивается и отдаётся пачкой: раз в 120 мс на экране и раз в 1,5 с, пока приложение в фоне (life(false)).
     Управляющие куски (первый символ \u0001–\u0005: мысли, вызовы, статус, обрыв) не склеиваются, идут сразу и по порядку. Конец ответа (done) отдаёт всё накопленное. */
   const LIFE={vis:true};
+  /* Склеивать куски можно только у потоков обычного текста. Вложения и PDF шлют по одному JSON на кусок: склейка ломала разбор (файл больше 60 КБ терялся). */
+  const BATCH=new Set(['chat','shell']);
   const ctrlChunk=t=>{const c=t.charCodeAt(0);return c>=1&&c<=5};
   const drain=p=>{if(p.tm){clearTimeout(p.tm);p.tm=0}const q=p.q;if(!q||!q.length)return;p.q=[];let buf='';
    const flush=()=>{if(buf){const b=buf;buf='';if(p.on)p.on(b)}};
    q.forEach(t=>{if(ctrlChunk(t)){flush();if(p.on)p.on(t)}else buf+=t});flush()};
-  window.KairemaNative={chunk(id,t){const p=pend[id];if(!p||!p.on)return;(p.q||(p.q=[])).push(t);if(ctrlChunk(t)){drain(p);return}if(!p.tm)p.tm=setTimeout(()=>drain(p),LIFE.vis?120:1500)},
+  window.KairemaNative={chunk(id,t){const p=pend[id];if(!p||!p.on)return;if(p.raw){p.on(t);return}(p.q||(p.q=[])).push(t);if(ctrlChunk(t)){drain(p);return}if(!p.tm)p.tm=setTimeout(()=>drain(p),LIFE.vis?120:1500)},
    done(id,err){const p=pend[id];if(!p)return;drain(p);delete pend[id];err?p.rej(new Error(err)):p.res()},
    life(v){LIFE.vis=!!v;Hooks.run('app:life',LIFE.vis);if(LIFE.vis)Object.keys(pend).forEach(k=>{if(pend[k])drain(pend[k])})},
    tok(t){if(!tok&&typeof t==='string')tok=t}};
  return{on:!!NB,
   saveKey:(id,k)=>{if(NB)call('saveKey',id,k)},
   deleteKey:id=>{if(NB)call('deleteKey',id)},
-  run(fn,args,on){let id;const p=new Promise((res,rej)=>{id='r'+(++n);pend[id]={res,rej,on};try{call(fn,id,...args)}catch(e){delete pend[id];rej(e)}});p.id=id;return p},
+  run(fn,args,on){let id;const p=new Promise((res,rej)=>{id='r'+(++n);pend[id]={res,rej,on,raw:!BATCH.has(fn)};try{call(fn,id,...args)}catch(e){delete pend[id];rej(e)}});p.id=id;return p},
   cancel:id=>{if(NB&&id){try{NB.cancel(id)}catch(e){}}},
   sync:(fn,...a)=>{try{return NB?call(fn,...a):null}catch(e){return null}}}})();
 const IMG_EXT=/\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;

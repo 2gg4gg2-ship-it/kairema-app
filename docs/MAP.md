@@ -129,10 +129,10 @@
 | `core/base.js` | 54 | core/base.js: УТИЛИТЫ, ШАБЛОНЫ, СОСТОЯНИЕ, UI-ХЕЛПЕРЫ (page, sheet, меню, формы). |
 | `core/config.js` | 8 | НАСТРОЙКИ ПРИЛОЖЕНИЯ ===== APP_VERSION меняем при каждой сборке вместе с app/build.gradle.kts и README.md. |
 | `core/hooks.js` | 11 | ЯДРО: события и переводы для подключаемых модулей ===== Модуль не правит core/app.js: он подписывается на события (Hooks.on) и добавляет свои переводы (i18nAdd). |
-| `core/messages.js` | 185 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
+| `core/messages.js` | 187 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
 | `core/onboarding.js` | 58 | core/onboarding.js: ОНБОРДИНГ и FUTURE API. |
 | `core/settings.js` | 131 | core/settings.js: ПРОВАЙДЕРЫ, ПАМЯТЬ, ШАБЛОНЫ, ПРОФИЛЬ, НАСТРОЙКИ, ВКЛАДКИ. |
-| `core/styles.css` | 257 | 01. ТОКЕНЫ: цвета, шрифты, easing |
+| `core/styles.css` | 264 | 01. ТОКЕНЫ: цвета, шрифты, easing |
 | `features/a11y/a11y.css` | 2 |  |
 | `features/a11y/a11y.js` | 30 | ДОСТУПНОСТЬ ===== • Размер текста: кнопка из настроек убрана в 0.46.2 (владелец не пользовался). |
 | `features/about/about.css` | 32 | Стили модуля about: экран «О приложении». |
@@ -156,7 +156,7 @@
 | `features/chats/chats.css` | 23 | Стили модуля chats: диалог «Новый чат», кнопка «Удалить все чаты», анимация удаления. |
 | `features/chats/chats.js` | 251 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
 | `features/cmds/cmds.js` | 16 | БЫСТРЫЕ КОМАНДЫ «/» ДЛЯ ПРИЛОЖЕНИЯ ===== /new: новый чат · /agent: включить или выключить агента-программиста · /agent-set: настройки агента · /marks: закладки · /backup: |
-| `features/coder/coder.css` | 54 |  |
+| `features/coder/coder.css` | 56 |  |
 | `features/coder/coder.js` | 825 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
 | `features/coder/webtools.js` | 62 | ВЕБ-ИНСТРУМЕНТЫ АГЕНТА (Web) ===== Web.http(opts) — HTTP-запрос через нативный мост (Kotlin: Bridge.httpReq, правила в HttpRules.kt). |
 | `features/cost/cost.css` | 10 |  |
@@ -168,7 +168,7 @@
 | `features/design/design.css` | 29 | ДИЗАЙН-СЛОЙ 0.34: спокойный вид, один акцентный цвет ===== Только стили поверх ядра (подключается последним). |
 | `features/design/design.js` | 28 | ДИЗАЙН: спокойный вид и стартовые плитки пустого чата ===== Настройки и Справка оформлены только стилями (design.css): один цвет, ровные карточки, без пёстрых плиток. |
 | `features/draft/draft.js` | 30 | ЧЕРНОВИК: недописанное сообщение не пропадает ===== Раньше текст в поле ввода исчезал, если уйти в настройки или терминал (поле строится заново) или закрыть приложение. |
-| `features/feel/feel.js` | 82 | ВИБРО И ЗВУКИ ===== Вибро (Android: Bridge.haptic, запасной вариант navigator.vibrate): короткий «тик» на отправку и переключатели, мягкий двойной импульс, когда ИИ закон |
+| `features/feel/feel.js` | 84 | ВИБРО И ЗВУКИ ===== Вибро (Android: Bridge.haptic, запасной вариант navigator.vibrate): короткий «тик» на отправку и переключатели, мягкий двойной импульс, когда ИИ закон |
 | `features/filediff/filediff.css` | 11 |  |
 | `features/filediff/filediff.js` | 151 | ДИФФЫ И ОТКАТ ФАЙЛОВ АГЕНТА ===== Когда команда из чата (кнопка «Выполнить» или агент) явно пишет в файлы (> и >>, tee, sed -i, mv, cp, rm, touch, truncate), модуль до за |
 | `features/fonts/fonts.css` | 12 | ШРИФТЫ ВНУТРИ ПРИЛОЖЕНИЯ (работают без интернета) ===== Space Grotesk (заголовки), Manrope (текст интерфейса), JetBrains Mono (код), Source Serif 4 (ответы ИИ). |
@@ -183,13 +183,13 @@
 | `features/intent/intent.js` | 19 | ПОНИМАНИЕ ЗАПРОСА (для любых моделей) ===== Короткая постоянная инструкция в системном запросе (через реестр window.SYSX, core/base.js sysExtra): • выполнить ВСЕ условия, |
 | `features/log/log.css` | 3 | Стили модуля log: экран «Журнал ошибок». |
 | `features/log/log.js` | 48 | ЖУРНАЛ ОШИБОК: что сломалось, можно скопировать и прислать разработчику ===== Ловит ошибки страницы (error, unhandledrejection, console.error) и ошибки ответов ИИ (Log.ad |
-| `features/markdown/md.css` | 65 | Стили разметки ответов ИИ (модуль markdown). |
+| `features/markdown/md.css` | 66 | Стили разметки ответов ИИ (модуль markdown). |
 | `features/markdown/md.js` | 147 | MARKDOWN → DOM для ответов ИИ ===== Безопасно: всё строится через createElement и textContent, innerHTML не используется. |
 | `features/mcp/mcp.css` | 5 |  |
 | `features/mcp/mcp.js` | 116 | MCP-КЛИЕНТ (Mcp) ===== Подключает внешние MCP-серверы (Model Context Protocol, транспорт Streamable HTTP: JSON-RPC через POST) и отдаёт их инструменты агенту. |
 | `features/memory/memory-ai.js` | 100 | ПАМЯТЬ: извлечение фактов самой моделью ===== После ответа (событие chat:answer) в фоне уходит один короткий запрос тому же провайдеру: «что из сообщения пользователя сто |
 | `features/memory/memory-ui.js` | 115 | ПАМЯТЬ: экран (заменяет старую страницу из core/app.js через SCREENS.memory) ===== Переключатели (память, быстрые правила, умное извлечение), профиль с сохранением, что и |
-| `features/memory/memory.css` | 27 | Стили страницы «Память»: более жирный, читаемый текст; ровный список фактов. |
+| `features/memory/memory.css` | 28 | Стили страницы «Память»: более жирный, читаемый текст; ровный список фактов. |
 | `features/memory/memory.js` | 180 | ПАМЯТЬ (v2): хранилище фактов, профиль, подбор фактов под вопрос, подсказка для модели ===== Модель данных. |
 | `features/organize/organize.css` | 8 |  |
 | `features/organize/organize.js` | 85 | ТЕГИ ЧАТОВ И ЗАКЛАДКИ ===== Теги: у каждого чата можно поставить несколько меток («работа», «код»). |
@@ -204,7 +204,7 @@
 | `features/roles/roles.css` | 21 | Команды «/» и плашка роли над полем ввода |
 | `features/roles/roles.js` | 148 | РОЛИ И КОМАНДЫ «/» ===== В поле ввода набираете «/» и появляется список команд. |
 | `features/scroller/scroller.css` | 10 | Кнопки листания чата: маленькие, над полем ввода справа. |
-| `features/scroller/scroller.js` | 21 | КНОПКИ ЛИСТАНИЯ: маленькие «вверх» и «вниз» в чате ===== Появляются, когда есть куда листать. |
+| `features/scroller/scroller.js` | 23 | КНОПКИ ЛИСТАНИЯ: маленькие «вверх» и «вниз» в чате ===== Появляются, когда есть куда листать. |
 | `features/search/search.css` | 15 | ПОИСК ПО ЧАТАМ И КОДУ |
 | `features/search/search.js` | 140 | УМНЫЙ ПОИСК ПО ЧАТАМ И КОДУ (необязательный модуль) ===== В приложении (есть KairemaSearch) текст чатов копируется в отдельный индекс SQLite FTS5 (Kotlin: search/SearchIn |
 | `features/setlayout/setlayout.css` | 39 | Настройки: раскладка sx- (модуль setlayout). Только цвета из токенов: чёрно-белое с тонкими линиями |
@@ -219,7 +219,7 @@
 | `features/terminal/term-compat.js` | 110 | ТЕРМИНАЛ: совместимость с любыми моделями (от самых слабых до лучших) ===== Слабые модели не всегда оформляют команды правильно: забывают язык у блока, пишут «$ ls» вмест |
 | `features/terminal/terminal.css` | 54 | Стили модуля terminal. |
 | `features/terminal/terminal.js` | 263 | ТЕРМИНАЛ: настоящая оболочка Android и запуск команд из ответов ИИ ===== Команды выполняет Kotlin (Shell.kt, /system/bin/sh). |
-| `features/tools/tools.css` | 79 | Меню «+», метки режимов в поле ввода, размышления, изображения |
+| `features/tools/tools.css` | 80 | Меню «+», метки режимов в поле ввода, размышления, изображения |
 | `features/tools/tools.js` | 238 | ФУНКЦИИ ЧАТА: меню «+», режимы ответа, создание изображений, глубокое исследование ===== Кнопка «+» в поле ввода открывает список: вложения (галерея, камера, файлы) и фун |
 | `features/updater/updater.css` | 4 |  |
 | `features/updater/updater.js` | 64 | ОБНОВЛЕНИЕ ИЗ ПРИЛОЖЕНИЯ ===== Настройки → «Обновление»: проверяет последний релиз репозитория на GitHub (releases/latest), показывает, что нового, и по кнопке скачивает  |
@@ -235,7 +235,7 @@
 | `MainActivity.kt` | 269 | Оболочка: показывает интерфейс из assets/index.html. * Следующие шаги добавят сюда мост между кнопками интерфейса и нативным кодом. |
 | `attach/Attach.kt` | 408 | Выбор фото и файлов без файлового выбора WebView. |
 | `attach/ZipText.kt` | 290 | Лимиты чтения архива. |
-| `bridge/Bridge.kt` | 1160 | Мост между интерфейсом (JS) и нативным кодом. |
+| `bridge/Bridge.kt` | 1171 | Мост между интерфейсом (JS) и нативным кодом. |
 | `bridge/Guard.kt` | 22 | Защита моста. |
 | `bridge/HttpRules.kt` | 32 | Правила универсального сетевого метода httpReq (для инструмента агента web_fetch и MCP-клиента). |
 | `bridge/Texts.kt` | 42 | Чистые функции моста без Android и без сети: тексты ошибок и разбор адреса. |
@@ -257,6 +257,8 @@
 | `share/ShareFiles.kt` | 72 | Отдаёт другим приложениям файлы из временной папки cache/share (только чтение). |
 | `shot/Shot.kt` | 182 | Снимок HTML-страницы агента: открывает файл в WebView, ждёт отрисовку и отдаёт JPEG в base64. |
 | `shot/ShotRules.kt` | 116 | Правила снимков страниц без Android: размеры, путь к HTML внутри песочницы и адреса, которые страница снимка может открыть. |
+| `sound/SoundPlayer.kt` | 48 | Короткие звуки событий через SoundPool (файлы в res/raw, без интернета). |
+| `sound/SoundRules.kt` | 20 | Правила звуков событий. |
 | `system/SystemBridge.kt` | 226 | Системные панели, клавиатура и тема телефона. |
 | `terminal/Shell.kt` | 172 | Настоящая оболочка Android (/system/bin/sh) для терминала. |
 | `terminal/TermuxResultReceiver.kt` | 14 | Принимает результат команды от Termux и передаёт его в TermuxRunner. |
@@ -267,7 +269,7 @@
 ### Мосты (`@JavascriptInterface`): как JS вызывает Kotlin
 
 - `attach/Attach.kt`: `attachPick`, `pdfPages`
-- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
+- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `sound`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
 - `data/DbBridge.kt`: `loadAll`, `count`, `put`, `remove`, `clear`, `saveFile`, `loadFile`
 - `search/SearchBridge.kt`: `mode`, `sigs`, `put`, `remove`, `clear`, `find`
 - `system/SystemBridge.kt`: `dark`, `bars`

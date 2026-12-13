@@ -80,7 +80,7 @@ with sync_playwright() as p:
         return pg.evaluate("(()=>{const m=S.apiMsgs[S.apiMsgs.length-1];return{t:m.t,err:!!m.err,ag:m.ag.map(s=>s.k==='say'?'say':s.n+':'+s.st),cards:m.ag}})()")
     def answer(sel):
         pg.wait_for_selector('.sheet [data-y]', timeout=15000); pg.wait_for_timeout(400)
-        t = pg.locator('.sheet h2').last.inner_text() + ' | ' + pg.locator('.sheet pre').last.inner_text()
+        t = pg.locator('.sheet h2').last.inner_text() + ' | ' + pg.locator('.sheet pre').last.text_content()  # pre лежит в свёрнутом «Подробнее»: читаем текст, а не видимый
         pg.evaluate("document.querySelector('.sheet %s').click()" % sel); pg.wait_for_timeout(500)
         return t
     def run(script, **kw):

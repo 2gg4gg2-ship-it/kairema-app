@@ -8,7 +8,8 @@ Hooks.on('chat:rendered',v=>{
  const w=el(`<div class="scl"><button type="button" data-u aria-label="В начало">${ic('up')}</button><button type="button" data-d aria-label="В конец">${ic('dn')}</button></div>`);
  v.append(w);
  const bu=$('[data-u]',w),bd=$('[data-d]',w);
- const place=()=>{w.style.bottom=(cmp.offsetHeight+16+(parseFloat(getComputedStyle(cmp).marginBottom)||0))+'px'};
+ /* Строка статуса агента (.cdb) стоит над полем: кнопка прокрутки поднимается на её высоту (≈34 px) */
+ const place=()=>{w.style.bottom=(cmp.offsetHeight+16+(parseFloat(getComputedStyle(cmp).marginBottom)||0)+(v.querySelector(':scope>.cdb')?34:0))+'px'};
  const upd=()=>{const max=box.scrollHeight-box.clientHeight;
   bu.classList.toggle('on',max>160&&box.scrollTop>120);
   bd.classList.toggle('on',max>160&&max-box.scrollTop>120)};
@@ -16,5 +17,6 @@ Hooks.on('chat:rendered',v=>{
  bu.onclick=()=>{box._u=Date.now();go(0)};bd.onclick=()=>{box._u=Date.now();box._stk=true;go(box.scrollHeight)};
  box.addEventListener('scroll',upd,{passive:true});
  if(window.ResizeObserver){const ro=new ResizeObserver(()=>{place();upd()});ro.observe(cmp);ro.observe(box)}
+ new MutationObserver(place).observe(v,{childList:true});
  new MutationObserver(upd).observe(box,{childList:true,subtree:true,characterData:true});
  place();upd()});

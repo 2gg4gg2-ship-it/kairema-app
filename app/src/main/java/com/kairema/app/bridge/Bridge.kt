@@ -88,9 +88,20 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         }
     }
 
-    /** Вибро: name = tick | send | done | error, level = 1 (лёгкая) или 2 (обычная). */
+    /** Звуки событий (SoundPool): name = send | done | error, level = 1 (тихие) или 2 (обычные). Первым идёт токен: см. Guard. */
     @JavascriptInterface
-    fun haptic(name: String, level: Int) {
+    fun sound(t: String, name: String, level: Int) {
+        if (!Guard.ok(t)) return
+        try {
+            com.kairema.app.sound.SoundPlayer.play(ctx, name, level)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Вибро: name = tick | send | done | error, level = 1 (лёгкая), 2 (обычная) или 3 (сильная). Первым идёт токен: см. Guard. */
+    @JavascriptInterface
+    fun haptic(t: String, name: String, level: Int) {
+        if (!Guard.ok(t)) return
         try {
             val v: android.os.Vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) {
                 (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
@@ -99,7 +110,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                 ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
             }
             if (!v.hasVibrator()) return
-            val k = if (level <= 1) 0.55 else 1.0
+            val k = when (level) { 1 -> 0.55; 2 -> 1.0; else -> 1.35 }
             fun a(x: Int) = (x * k).toInt().coerceIn(1, 255)
             val e = when (name) {
                 "send" -> android.os.VibrationEffect.createOneShot(12, a(90))
