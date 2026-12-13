@@ -53,5 +53,7 @@ const CtxBar=(()=>{
   bar.onclick=api.open;cmp.before(bar);paint();
   clearInterval(tm);tm=setInterval(paint,2000)});
  Hooks.on('chat:answer',()=>setTimeout(paint,80));
+ /* В фоне шкала не нужна: таймер останавливается, при возврате один раз пересчитывается и снова идёт. */
+ Hooks.on('app:life',v=>{if(!v){clearInterval(tm);tm=0;return}if(bar&&bar.isConnected){paint();clearInterval(tm);tm=setInterval(paint,2000)}});
  i18nAdd({"Контекст":"Context","Заполненность контекста":"Context usage","токенов":"tokens","размер окна неизвестен, взято 32k":"window size unknown, assumed 32k","Контекст почти заполнен: модель может начать забывать начало чата или вернуть ошибку. Сожмите историю или начните новый чат.":"The context is almost full: the model may forget the start of the chat or return an error. Compress the history or start a new chat.","Чем длиннее чат, тем больше токенов уходит с каждым запросом. Сжатие заменяет старую часть кратким пересказом.":"The longer the chat, the more tokens each request uses. Compression replaces the older part with a short summary.","Сжать историю":"Compress history","Новый чат":"New chat","Наберите /compact":"Type /compact"});
  return api})();

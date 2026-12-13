@@ -133,11 +133,25 @@ class MainActivity : Activity() {
         super.onStart()
         AppState.visible = true
         Notifier.clear(this)
+        // Интерфейс узнаёт, что приложение на экране: в фоне куски ответа копятся и показываются пачкой при возврате.
+        web.evaluateJavascript("window.KairemaNative&&KairemaNative.life(true)", null)
     }
 
     override fun onStop() {
         AppState.visible = false
+        web.evaluateJavascript("window.KairemaNative&&KairemaNative.life(false)", null)
         super.onStop()
+    }
+
+    // WebView не рисует и не пересчитывает разметку, пока окно свёрнуто. Таймеры JS и агент при этом продолжают работать.
+    override fun onPause() {
+        web.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
     }
 
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED

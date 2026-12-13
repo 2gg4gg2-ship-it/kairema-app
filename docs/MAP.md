@@ -129,7 +129,7 @@
 | `core/base.js` | 54 | core/base.js: УТИЛИТЫ, ШАБЛОНЫ, СОСТОЯНИЕ, UI-ХЕЛПЕРЫ (page, sheet, меню, формы). |
 | `core/config.js` | 8 | НАСТРОЙКИ ПРИЛОЖЕНИЯ ===== APP_VERSION меняем при каждой сборке вместе с app/build.gradle.kts и README.md. |
 | `core/hooks.js` | 11 | ЯДРО: события и переводы для подключаемых модулей ===== Модуль не правит core/app.js: он подписывается на события (Hooks.on) и добавляет свои переводы (i18nAdd). |
-| `core/messages.js` | 175 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
+| `core/messages.js` | 185 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
 | `core/onboarding.js` | 58 | core/onboarding.js: ОНБОРДИНГ и FUTURE API. |
 | `core/settings.js` | 131 | core/settings.js: ПРОВАЙДЕРЫ, ПАМЯТЬ, ШАБЛОНЫ, ПРОФИЛЬ, НАСТРОЙКИ, ВКЛАДКИ. |
 | `core/styles.css` | 257 | 01. ТОКЕНЫ: цвета, шрифты, easing |
@@ -164,7 +164,7 @@
 | `features/ctx/ctx.css` | 2 |  |
 | `features/ctx/ctx.js` | 90 | СЖАТИЕ КОНТЕКСТА ===== Команда «/compact» (список «/» из модуля roles): старая часть чата заменяется кратким пересказом, который уходит модели вместо длинной истории. |
 | `features/ctxbar/ctxbar.css` | 7 |  |
-| `features/ctxbar/ctxbar.js` | 58 | ШКАЛА КОНТЕКСТА ===== Тонкая полоска над полем ввода: сколько «окна» модели занято историей чата. |
+| `features/ctxbar/ctxbar.js` | 60 | ШКАЛА КОНТЕКСТА ===== Тонкая полоска над полем ввода: сколько «окна» модели занято историей чата. |
 | `features/design/design.css` | 29 | ДИЗАЙН-СЛОЙ 0.34: спокойный вид, один акцентный цвет ===== Только стили поверх ядра (подключается последним). |
 | `features/design/design.js` | 28 | ДИЗАЙН: спокойный вид и стартовые плитки пустого чата ===== Настройки и Справка оформлены только стилями (design.css): один цвет, ровные карточки, без пёстрых плиток. |
 | `features/draft/draft.js` | 30 | ЧЕРНОВИК: недописанное сообщение не пропадает ===== Раньше текст в поле ввода исчезал, если уйти в настройки или терминал (поле строится заново) или закрыть приложение. |
@@ -232,7 +232,7 @@
 
 | Файл | Строк | Описание |
 |---|---|---|
-| `MainActivity.kt` | 255 | Оболочка: показывает интерфейс из assets/index.html. * Следующие шаги добавят сюда мост между кнопками интерфейса и нативным кодом. |
+| `MainActivity.kt` | 269 | Оболочка: показывает интерфейс из assets/index.html. * Следующие шаги добавят сюда мост между кнопками интерфейса и нативным кодом. |
 | `attach/Attach.kt` | 408 | Выбор фото и файлов без файлового выбора WebView. |
 | `attach/ZipText.kt` | 290 | Лимиты чтения архива. |
 | `bridge/Bridge.kt` | 1160 | Мост между интерфейсом (JS) и нативным кодом. |
@@ -241,6 +241,7 @@
 | `bridge/Texts.kt` | 42 | Чистые функции моста без Android и без сети: тексты ошибок и разбор адреса. |
 | `bridge/ToolCalls.kt` | 71 | Сбор вызовов инструментов из потока ответа модели (без Android и без org.json — проверяется юнит-тестами). |
 | `data/ChatDb.kt` | 79 | Хранилище чатов на устройстве (SQLite, файл kairema.db). |
+| `data/ChatJson.kt` | 52 | Список чатов для интерфейса одной строкой JSON. |
 | `data/DbBridge.kt` | 77 | Мост JS <-> хранилище (в JS это KairemaDb): чаты в SQLite, картинки и вложения файлами в filesDir/media. |
 | `data/SecureKeys.kt` | 83 | API-ключи провайдеров. |
 | `github/GithubApi.kt` | 97 | Подключение репозиториев GitHub (только чтение): список репозиториев токена и скачивание архива ветки по умолчанию * в папку агента песочницы (filesDir/work/kairema-work/ |
@@ -278,6 +279,7 @@
 | Событие | Слушают (`Hooks.on`) | Запускают (`Hooks.run`) |
 |---|---|---|
 | `account:rendered` | sync-ui.js | auth-ui.js |
+| `app:life` | ctxbar.js | messages.js |
 | `app:ready` | a11y.js, about.js, auth-ui.js, backup.js, caps.js, cmds.js, cost.js, filediff.js, game.js, help.js, inbox.js, log.js, memory-ui.js, memory.js, organize.js, roles.js, search.js, sync.js, updater.js | app.js |
 | `auth:forgot` | auth-ui.js | auth.js |
 | `chat:answer` | branch.js, cost.js, ctx.js, ctxbar.js, feel.js, memory-ai.js, memory-ui.js, organize.js, share.js, terminal.js | coder.js, messages.js, tools.js |

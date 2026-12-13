@@ -29,18 +29,18 @@ class ChatDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "kairema.d
 
     /** Все чаты, новые первыми. */
     fun all(): String {
-        val out = JSONArray()
+        val rows = ArrayList<ChatJson.Row>()
         readableDatabase.rawQuery("SELECT id,title,named,pinned,ts,msgs FROM chats ORDER BY ts DESC", null).use { c ->
             while (c.moveToNext()) {
-                val msgs = try { JSONArray(c.getString(5)) } catch (_: Exception) { JSONArray() }
-                out.put(
-                    JSONObject().put("id", c.getString(0)).put("title", c.getString(1))
-                        .put("named", c.getInt(2)).put("pinned", c.getInt(3)).put("ts", c.getLong(4))
-                        .put("msgs", msgs)
+                rows.add(
+                    ChatJson.Row(
+                        id = c.getString(0), title = c.getString(1) ?: "", named = c.getInt(2),
+                        pinned = c.getInt(3), ts = c.getLong(4), msgs = c.getString(5)
+                    )
                 )
             }
         }
-        return out.toString()
+        return ChatJson.list(rows)
     }
 
     fun count(): Int =
