@@ -582,7 +582,7 @@ let thinkTo=null;
   if(typeof Vision!=='undefined')await Vision.prepare(msgs,p);
   const m={r:'a',t:'',ag:[]};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
   const redraw=()=>{cardsFor(d,m);scl(box)};
-  const add=s=>{m.ag.push(s);redraw();return s};
+  const add=s=>{m.ag.push(s);redraw();Hooks.run('chat:progress',m);return s};
   const fail=(txt)=>{m.err=1;m.t=bd.textContent=txt;try{Log.add('chat',txt)}catch(e){}};
   if(!Native.on){fail('Агент работает только в приложении на телефоне.');return}
   snaps=new Map();allow.edit=0;allow.run=0;
@@ -666,6 +666,8 @@ let thinkTo=null;
      if(toolChars(sc)>50000)shrink(sc,4,400);
      if(n>=lim)sc.push({role:'user',content:'Лимит шагов исчерпан. Без новых вызовов инструментов верни отчёт по тому, что нашёл.'})}
     return String(fin||'').trim()?'[отчёт подагента «'+String(a.description||'').slice(0,60)+'», шагов: '+n+']\n'+trunc(String(fin).trim(),8000):'(подагент не вернул отчёта)'};
+   /* «Полный авто» не останавливает работу раньше времени: лимит шагов не ниже 300. В остальных режимах действует выбранный лимит. */
+   const effSteps=cfg.mode==='auto'?Math.max(cfg.steps,300):cfg.steps;
    let step=0,final='',nudged=0,force=0,hkTry=0,cmdNudge=0;const rep=new Map();
    for(;;){
     if(stopped)break;
@@ -712,7 +714,7 @@ let thinkTo=null;
     if(pendImg.length)conv[conv.length-1].imgs=pendImg.splice(0);
     step++;
     if(toolChars(conv)>60000)shrink(conv,6,400);
-    if(force||step>=cfg.steps){conv.push({role:'user',content:'Лимит шагов исчерпан или действия зациклились. Без новых вызовов инструментов кратко скажи, что сделано, что проверено и что осталось.'});const f=await turn(0);final=f.text||'';break}
+    if(force||step>=effSteps){conv.push({role:'user',content:'Лимит шагов исчерпан или действия зациклились. Без новых вызовов инструментов кратко скажи, что сделано, что проверено и что осталось.'});const f=await turn(0);final=f.text||'';break}
    }
    if(stopped){m.stopped=1;final=final||'Остановлено.'}
    m.t=final||'(агент закончил без текста)';
@@ -723,7 +725,7 @@ let thinkTo=null;
   }catch(e){
    if(stopped){m.stopped=1;m.t=m.t||'Остановлено.';mdRender(bd,m.t,m)}
    else fail('Агент остановился: '+e.message+(NETRE.test(String(e.message))?'\n\nКогда появится связь, напишите «продолжай»: агент продолжит с того места, где остановился.':''))
-  }finally{if(m.stopped)add({k:'tool',n:'checkpoint',h:'Точка сохранения: остановлено на шаге '+(m.ag||[]).filter(s=>s.k==='tool').length,st:'ok',d:'',o:'Работа не откатывалась. Напишите «продолжай», и агент продолжит с этого места.'});netNote=null;run=null;zipTx=0;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{if(m.stopped)add({k:'tool',n:'checkpoint',h:'Точка сохранения: остановлено на шаге '+(m.ag||[]).filter(s=>s.k==='tool').length,st:'ok',d:'',o:'Работа не откатывалась. Напишите «продолжай», и агент продолжит с этого места.'});m.live=0;Hooks.run('chat:live-done',m);netNote=null;run=null;zipTx=0;if(zf){cfg.dir=keepDir;cfg.env=keepEnv;envC=null}Native.sync('agentNotify','Kairema',m.stopped?'Агент остановлен':(m.err?'Агент остановился с ошибкой':'Агент закончил: '+String(m.t||'').slice(0,120)));Native.sync('agentKeep',false);window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
  }
  /* ---- Интерфейс: кнопка в композере и окно настроек ---- */
  const fold=()=>(cfg.dir||'kairema-work');

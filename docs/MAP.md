@@ -154,10 +154,10 @@
 | `features/branch/branch.js` | 56 | ВЕТВЛЕНИЕ ОТВЕТОВ: «Другой ответ» и переключатель ‹ 1/2 › ===== Под ПОСЛЕДНИМ ответом ИИ появляется кнопка ↻ «Другой ответ»: ответ запрашивается заново, прежний не пропад |
 | `features/caps/caps.js` | 77 | ВОЗМОЖНОСТИ МОДЕЛЕЙ: что умеет выбранная модель (авто-определение) ===== Источник 1: данные провайдера (OpenRouter сообщает выходные форматы и параметр reasoning), приход |
 | `features/chats/chats.css` | 23 | Стили модуля chats: диалог «Новый чат», кнопка «Удалить все чаты», анимация удаления. |
-| `features/chats/chats.js` | 242 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
+| `features/chats/chats.js` | 251 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
 | `features/cmds/cmds.js` | 16 | БЫСТРЫЕ КОМАНДЫ «/» ДЛЯ ПРИЛОЖЕНИЯ ===== /new: новый чат · /agent: включить или выключить агента-программиста · /agent-set: настройки агента · /marks: закладки · /backup: |
 | `features/coder/coder.css` | 54 |  |
-| `features/coder/coder.js` | 816 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
+| `features/coder/coder.js` | 818 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
 | `features/coder/webtools.js` | 62 | ВЕБ-ИНСТРУМЕНТЫ АГЕНТА (Web) ===== Web.http(opts) — HTTP-запрос через нативный мост (Kotlin: Bridge.httpReq, правила в HttpRules.kt). |
 | `features/cost/cost.css` | 10 |  |
 | `features/cost/cost.js` | 94 | СЧЁТЧИК ТОКЕНОВ И РАСХОДОВ ===== Под каждым ответом ИИ: сколько токенов ушло и примерная цена. |
@@ -283,6 +283,8 @@
 | `app:ready` | a11y.js, about.js, auth-ui.js, backup.js, caps.js, cmds.js, cost.js, filediff.js, game.js, help.js, inbox.js, log.js, memory-ui.js, memory.js, organize.js, roles.js, search.js, sync.js, updater.js | app.js |
 | `auth:forgot` | auth-ui.js | auth.js |
 | `chat:answer` | branch.js, cost.js, ctx.js, ctxbar.js, feel.js, memory-ai.js, memory-ui.js, organize.js, share.js, terminal.js | coder.js, messages.js, tools.js |
+| `chat:live-done` | chats.js | coder.js, messages.js |
+| `chat:progress` | chats.js | coder.js, messages.js |
 | `chat:rendered` | branch.js, coder.js, ctxbar.js, design.js, draft.js, rag.js, roles.js, scroller.js, share.js | messages.js |
 | `chats:list` | organize.js | chats.js |
 | `chats:menu` | organize.js | chats.js |

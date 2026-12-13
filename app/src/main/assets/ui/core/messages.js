@@ -45,7 +45,7 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
   try{Quality.watch(msgs)}catch(_){}
   let got=false;window.GEN={stopped:0,pr:null,stop(){this.stopped=1;Native.cancel(this.pr&&this.pr.id)}};if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   try{
-   const run=h=>{const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===5){if(!got){bd.textContent=t.slice(1);bd.classList.add('wait')}return}if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(!got){got=true;bd.textContent='';bd.classList.remove('wait');m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
+   const run=h=>{const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===5){if(!got){bd.textContent=t.slice(1);bd.classList.add('wait')}return}if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(!got){got=true;bd.textContent='';bd.classList.remove('wait');m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;Hooks.run('chat:progress',m);mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
    try{await run(hist)}catch(e0){
     /* «Запрос слишком большой»: сжимаем историю и пробуем один раз ещё */
     if(!got&&!(window.GEN&&window.GEN.stopped)&&/слишком большой/.test(String(e0&&e0.message))&&typeof Ctx!=='undefined'&&Ctx.autoOn&&Ctx.autoOn()&&await Ctx.auto())await run(mkHist(ctx));else throw e0}
@@ -60,7 +60,7 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
     else{const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();if(!msgs.some(x=>x.t)&&!box.children.length)paint(box,msgs)}
    }else if(got&&m.t){try{Log.add('chat',e.message)}catch(_){}mdRender(bd,m.t,m);m.cut=1;stopTail(d,'Связь прервалась, ответ неполный. Продолжить')}
    else{m.err=1;bd.classList.remove('wait');m.t=bd.textContent='Не удалось получить ответ: '+e.message;try{Log.add('chat',e.message)}catch(_){}errTail(d,m,msgs)}
-  }finally{window.GEN=null;if(typeof Tools!=='undefined')Tools.thoughtDone(d);if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
+  }finally{window.GEN=null;m.live=0;Hooks.run('chat:live-done',m);if(typeof Tools!=='undefined')Tools.thoughtDone(d);if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd()}
   return}
  await wait(1000);
  const full=L((tag||'')+REPLY+(S.web?' Использованы актуальные данные из интернета.':''));bd.textContent='';

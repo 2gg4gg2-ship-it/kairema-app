@@ -249,7 +249,12 @@ with sync_playwright() as p:
     pg.evaluate("window.__script=%s" % json.dumps([{'calls': [{'name': 'list_dir', 'args': {'path': '.'}}]}] * 3 + [{'text': 'стоп по лимиту'}]))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='auto';Coder.cfg.steps=2;Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'})})();0")
     pg.evaluate("respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')"); pg.wait_for_function("!window.GEN"); pg.wait_for_timeout(300)
-    check('лимит шагов: после 2 шагов итоговый запрос без tools', pg.evaluate("window.__reqs.length") == 3 and 'tools' not in pg.evaluate("window.__reqs[2].prov"), pg.evaluate("window.__reqs.length"))
+    check('полный авто: лимит 2 не обрывает работу (3 шага и ответ модели, без принудительного итога)', pg.evaluate("window.__reqs.length") == 4 and 'Лимит шагов' not in pg.evaluate("JSON.stringify((window.__reqs[3]||{}).msgs||[])"), pg.evaluate("window.__reqs.length"))
+    reset()
+    pg.evaluate("window.__script=%s" % json.dumps([{'calls': [{'name': 'list_dir', 'args': {'path': '.'}}]}] * 3 + [{'text': 'стоп по лимиту'}]))
+    pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='edit';Coder.cfg.steps=2;Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'})})();0")
+    pg.evaluate("respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')"); pg.wait_for_function("!window.GEN"); pg.wait_for_timeout(300)
+    check('правки сами: лимит шагов 2 — после 2 шагов итоговый запрос без tools', pg.evaluate("window.__reqs.length") == 3 and 'tools' not in pg.evaluate("window.__reqs[2].prov"), pg.evaluate("window.__reqs.length"))
 
     # ===== Anthropic: формат запроса =====
     reset()

@@ -37,6 +37,7 @@ Chx.ser=(m,local)=>{
  if(Array.isArray(m.plan)&&m.plan.length)o.plan=m.plan.slice(0,30).map(p=>({t:String(p.t||'').slice(0,160),s:p.s}));
  if(m.cp&&typeof m.cp.h==='string')o.cp={h:m.cp.h,dir:String(m.cp.dir||'')};
  if(m.stopped)o.stopped=1;
+ if(m.live)o.live=1;
  if(m.wd&&typeof m.wd.dir==='string')o.wd={dir:String(m.wd.dir).slice(0,300),be:m.wd.be==='termux'?'termux':'android'};
  if(ps.length)o.parts=ps;
  if(nn.length)o.n=nn;
@@ -51,6 +52,8 @@ Chx.hyd=o=>{
  if(o.serr)m.serr=String(o.serr);
  if(o.x&&typeof o.x==='object'){const x={};if(typeof o.x.cx==='string')x.cx=o.x.cx.slice(0,8000);if(Array.isArray(o.x.vs)&&o.x.vs.length>1){x.vs=o.x.vs.slice(0,8).filter(v=>v&&typeof v.t==='string').map(v=>({t:v.t,src:Array.isArray(v.src)?v.src.slice(0,5):undefined,serr:v.serr,cost:v.cost}));x.vi=Math.max(0,Math.min(x.vs.length-1,+o.x.vi||0))}if(x.cx||(x.vs&&x.vs.length>1))m.x=x}
  if(Array.isArray(o.ag)&&o.ag.length)m.ag=o.ag.slice(-60).filter(s=>s&&(s.k==='say'||s.k==='tool'));
+ /* Ход был в работе, когда приложение закрыли: помечаем как остановленный, чтобы можно было написать «продолжай». */
+ if(o.live){m.stopped=1;m.ag=(m.ag||[]).concat([{k:'tool',n:'checkpoint',h:'Ответ прерван: приложение закрыли во время работы. Напишите «продолжай»',st:'ok',d:'',o:'Работа не откатывалась. Напишите «продолжай», и агент продолжит с этого места.'}])}
  if(Array.isArray(o.plan)&&o.plan.length)m.plan=o.plan.slice(0,30).filter(p=>p&&typeof p.t==='string');
  if(o.cp&&/^[0-9a-f]{7,40}$/.test(String(o.cp.h)))m.cp={h:o.cp.h,dir:String(o.cp.dir||'').slice(0,200)};
  if(o.wd&&typeof o.wd.dir==='string')m.wd={dir:String(o.wd.dir).slice(0,300),be:o.wd.be==='termux'?'termux':'android'};
@@ -105,16 +108,16 @@ Chx.persist=()=>{
    Chx.list.forEach(c=>{
     ids[c.id]=1;const sg=c.ts+':'+c.msgs.length;
     if(Chx.sig[c.id]===sg)return;
-    const r=KairemaDb.put(JSON.stringify({id:c.id,title:c.title,named:c.named?1:0,pinned:c.pinned?1:0,ts:c.ts,msgs:c.msgs.filter(m=>m.t).map(m=>Chx.ser(m,true))}));
+    const r=KairemaDb.put(JSON.stringify({id:c.id,title:c.title,named:c.named?1:0,pinned:c.pinned?1:0,ts:c.ts,msgs:c.msgs.filter(m=>m.t||m.live).map(m=>Chx.ser(m,true))}));
     if(r)Chx.sig[c.id]=sg;else ok=false});
    Object.keys(Chx.sig).forEach(id=>{if(!ids[id]){KairemaDb.remove(id);delete Chx.sig[id]}});
    if(!ok)Chx.warnFull();
    return ok}catch(e){Chx.warnFull();return false}}
- const data=JSON.stringify({v:1,list:[...Chx.list].sort((a,b)=>b.ts-a.ts).map(c=>({id:c.id,title:c.title,named:c.named?1:0,pinned:c.pinned?1:0,ts:c.ts,msgs:c.msgs.filter(m=>m.t).map(Chx.ser)}))});
+ const data=JSON.stringify({v:1,list:[...Chx.list].sort((a,b)=>b.ts-a.ts).map(c=>({id:c.id,title:c.title,named:c.named?1:0,pinned:c.pinned?1:0,ts:c.ts,msgs:c.msgs.filter(m=>m.t||m.live).map(Chx.ser)}))});
  if(data.length>CHATS_TOTAL_MAX){Chx.warnFull();return false}
  try{localStorage.setItem(CHATS_KEY,data);return true}
  catch(e){Chx.warnFull();return false}};
-Chx.save=c=>{
+Chx.save=(c,quiet)=>{
  Chx.load();c=c||Chx.cur;
  if(!c)return true;
  const has=c.msgs.some(m=>m.t);
@@ -126,8 +129,14 @@ Chx.save=c=>{
   c.title=s.length>40?s.slice(0,40)+'…':s}
  c.ts=Date.now();
  if(!Chx.list.includes(c))Chx.list.push(c);
- Hooks.run('sync:touch','chat',c.id);
+ if(!quiet)Hooks.run('sync:touch','chat',c.id);
  return Chx.persist()};
+/* Промежуточное сохранение хода: пока отвечает модель или агент, ход пишется не чаще раза в 3 с и без синхронизации с облаком,
+   чтобы не пропасть, если приложение закроют. По окончании (chat:live-done) пишется окончательно и с синхронизацией. */
+let liveT=0;
+const ownerOf=m=>Chx.list.find(c=>c.msgs.includes(m))||(Chx.cur&&Chx.cur.msgs.includes(m)?Chx.cur:null);
+Hooks.on('chat:progress',m=>{const c=ownerOf(m);if(!c)return;m.live=1;if(liveT)return;liveT=setTimeout(()=>{liveT=0;try{Chx.save(c,1)}catch(e){}},3000)});
+Hooks.on('chat:live-done',m=>{if(liveT){clearTimeout(liveT);liveT=0}const c=ownerOf(m);if(!c)return;try{Chx.save(c)}catch(e){}});
 /* Добавляет чат в историю сразу, даже пустой. */
 Chx.keep=c=>{if(!Chx.list.includes(c))Chx.list.push(c);return Chx.save(c)};
 /* Закрепить / открепить: закреплённые чаты всегда сверху списка. */
