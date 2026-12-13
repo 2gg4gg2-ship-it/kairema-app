@@ -48,7 +48,7 @@ function mdCodeWrap(root,pre,lang,buf,final){
  const mk=(h,al,fn)=>{const b=mdTag('button','cbi');b.type='button';b.setAttribute('aria-label',al);b.innerHTML=h;b.onclick=e=>{e.stopPropagation();fn()};return b};
  ac.append(mk(MD_ICO.x,'Open',()=>mdCodeView(lang,code)),mk(MD_ICO.c,'Copy',()=>mdCopy(code)));
  hd.append(lb,ac);w.append(hd,bx);
- root.insertBefore(w,pre);bx.append(pre);
+ (pre.parentNode||root).insertBefore(w,pre);bx.append(pre);
  if(big){
   if(final){
    const more=mdTag('button','cbm');more.type='button';more.textContent=L('Показать все')+' · '+buf.length+' '+L('строк');

@@ -34,3 +34,5 @@
 .cdbody{max-height:calc(100vh - 410px);min-height:160px;overflow:auto;padding-bottom:4px}
 
 .shotimg{display:block;width:100%;max-width:260px;border-radius:10px;border:1px solid var(--line);margin:6px 0 2px}
+
+.hidcode{margin:6px 0}.hidcode summary{font-size:13px;opacity:.7;cursor:pointer;padding:4px 0}

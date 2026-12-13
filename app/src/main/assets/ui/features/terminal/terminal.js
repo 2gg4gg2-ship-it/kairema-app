@@ -230,6 +230,10 @@ function termConfirm(cmd,onOk,onAuto){
  $('[data-o]',s).onclick=()=>{s.close();onOk(false)};
  const a=$('[data-a]',s);if(a)a.onclick=()=>{s.close();onOk(true)}}
 Hooks.on('md:code',(pre,code,lang)=>{
+ /* В режиме агента команды выполняет инструмент run_command (с разрешением): блок скрыт за сворачиваемой строкой, кнопки «Выполнить» нет, результат в чат не отправляется. */
+ if(typeof Coder!=='undefined'&&Coder.on&&Coder.on()&&/^(sh|bash|shell|zsh|console|terminal)$/i.test(lang||'')){
+  const det=document.createElement('details');det.className='hidcode';const sm=document.createElement('summary');sm.textContent=L('Команда: выполняет инструмент агента');
+  det.append(sm);pre.before(det);det.append(pre);return}
  if(!Native.on)return;
  const tc=typeof TermCompat!=='undefined';
  if(tc?!TermCompat.runnable(lang,code):!/^(sh|bash|shell|zsh|console|terminal)$/.test(lang))return;
