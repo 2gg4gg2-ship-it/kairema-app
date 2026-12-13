@@ -191,16 +191,30 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('.sheet [data-n]').click()"); pg.wait_for_function("!window.GEN", timeout=15000); pg.wait_for_timeout(600)
     check('edit: отклонённая команда не выполнена', not os.path.exists(os.path.join(PROJ, 'z.txt')))
 
-    # ===== «Полный авто»: опасное всё равно спрашивается =====
+    # ===== «Полный авто»: всё выполняется само, в том числе опасное (после подтверждения при включении) =====
     reset()
     pg.evaluate("window.__script=%s" % json.dumps([{'calls': [{'name': 'run_command', 'args': {'command': 'echo fine > ok.txt'}}, {'name': 'run_command', 'args': {'command': 'rm -rf src'}}]}, {'text': 'ок'}]))
     os.makedirs(os.path.join(PROJ, 'src'))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='auto';Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'});respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')})();0")
-    pg.wait_for_selector('.sheet .cdp', state='attached'); b4 = pg.locator('.sheet .cdp').text_content()
-    check('auto: обычная команда выполнена без вопроса, rm -rf спрашивается с предупреждением', os.path.exists(os.path.join(PROJ, 'ok.txt')) and 'rm -rf src' in b4 and 'опасной' in b4, b4)
-    check('auto: «разрешать всегда» для опасной команды недоступно по смыслу (повторно спросит)', True)
-    pg.evaluate("document.querySelector('.sheet [data-n]').click()"); pg.wait_for_function("!window.GEN", timeout=15000); pg.wait_for_timeout(600)
-    check('auto: после отказа папка цела', os.path.isdir(os.path.join(PROJ, 'src')))
+    pg.wait_for_function("!window.GEN", timeout=30000); pg.wait_for_timeout(300)
+    check('auto: обычная команда выполнена сама', os.path.exists(os.path.join(PROJ, 'ok.txt')))
+    check('auto: опасная rm -rf выполнена сама, без окна разрешения', not os.path.isdir(os.path.join(PROJ, 'src')) and pg.locator('.sheet').count() == 0)
+
+    # Включение режима через меню: отмена не меняет режим, подтверждение меняет
+    reset()
+    pg.evaluate("(()=>{Coder.cfg.mode='ask';Coder.cfg.on=1;Coder.panel()})();0")
+    pg.wait_for_selector('.cdo', state='attached')
+    pg.locator('.cdo', has_text='Полный авто').first.click()
+    pg.wait_for_selector('.sheet [data-y]', state='attached')
+    check('menu: выбор «Полный авто» открывает подтверждение', 'Полный авто' in pg.locator('.sheet h2').last.inner_text())
+    check('menu: в подтверждении перечислено, что выполнится сам', 'опасные' in pg.locator('.sheet .cdl').last.inner_text() and 'вне папки' in pg.locator('.sheet .cdl').last.inner_text())
+    pg.locator('.sheet [data-n]').last.click(); pg.wait_for_timeout(300)
+    check('menu: «Отмена» оставляет прежний режим', pg.evaluate("Coder.cfg.mode") == 'ask', pg.evaluate("Coder.cfg.mode"))
+    pg.locator('.cdo', has_text='Полный авто').first.click()
+    pg.wait_for_selector('.sheet [data-y]', state='attached')
+    pg.locator('.sheet [data-y]').last.click(); pg.wait_for_timeout(300)
+    check('menu: «Включить полный авто» переводит в режим auto', pg.evaluate("Coder.cfg.mode") == 'auto', pg.evaluate("Coder.cfg.mode"))
+    pg.evaluate("document.querySelectorAll('.sheet-bg').forEach(x=>x.remove())"); pg.wait_for_timeout(200)
 
     # ===== защита путей и ошибки инструментов =====
     reset()
@@ -280,7 +294,8 @@ with sync_playwright() as p:
     pg.locator('[data-coder]').click(); pg.wait_for_timeout(500)
     check('0.47.1: при включении полоса агента появляется с анимацией (класс in)', pg.evaluate("!!document.querySelector('.cdb.in')"))
     check('первое включение открывает окно настроек агента', pg.locator('.cdo').count() == 4, pg.locator('.cdo').count())
-    pg.locator('.cdo').nth(3).click(); pg.locator('.cdg', has_text='80').first.click()
+    pg.locator('.cdo').nth(3).click(); pg.wait_for_selector('.sheet [data-y]', state='attached'); pg.locator('.sheet [data-y]').last.click(); pg.wait_for_timeout(200)
+    pg.locator('.cdg', has_text='80').first.click()
     check('настройки: режим и лимит сохраняются', pg.evaluate("Coder.cfg.mode==='auto'&&Coder.cfg.steps===80"))
     pg.locator('[data-ok]').click(); pg.wait_for_timeout(500)
     check('включённый агент показывает полосу над композером', pg.locator('.cdb').count() == 1 and 'Полный авто' in pg.locator('.cdb').inner_text(), pg.locator('.cdb').count())

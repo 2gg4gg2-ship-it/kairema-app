@@ -135,19 +135,15 @@ with sync_playwright() as p:
     TQ = os.path.realpath(TH)+'/kairema-work/q-2'
     check('занятое имя: копия идёт в q-2', os.path.isfile(TQ+'/src/Main.kt') and zipstep(r3) and zipstep(r3)['st']=='ok', zipstep(r3))
     check('существующий проект q не тронут', rd(keep)==b'keep' and not os.path.exists(os.path.realpath(TH)+'/kairema-work/q/src'))
-    # 5. Команда вне папки проекта спрашивается даже в «Полный авто»
+    # 5. «Полный авто» (включён через подтверждение) выполняет и команду вне папки проекта сам, без окна
     victim = os.path.realpath(TH)+'/victim.txt'; mkf(victim, b'v')
     pg.evaluate("""()=>{window.__res=undefined;window.__p=(async()=>{const a={zip:'termux',folder:'kairema-work/p',script:[{calls:[{name:'run_command',args:{command:'touch "$HOME/made.txt"'}}]},{calls:[{name:'run_command',args:{command:'echo ok > done.txt'}}]},{text:'Готово.'}]};
         window.__res=await (%s)(a)})()}""" % RUN)
-    pg.wait_for_selector("text=Выполнить команду?", timeout=20000)
-    body = pg.locator('.sheet pre, .cdp').first.text_content()
-    check('запрос подтверждения помечен «вне папки проекта»', 'ВНЕ ПАПКИ ПРОЕКТА' in body, body[:200])
-    pg.get_by_role('button', name='Отказать', exact=True).first.click()
-    pg.wait_for_function("window.__res!==undefined", timeout=30000)
+    pg.wait_for_function("window.__res!==undefined", timeout=60000)
     r5 = pg.evaluate("window.__res")
-    check('отклонённая команда не выполнилась (made.txt не создан)', not os.path.exists(os.path.realpath(TH)+'/made.txt'))
-    check('команда в папке проекта выполнилась без вопроса (done.txt)', os.path.isfile(TP+'/done.txt'), [s for s in r5['ag']])
-    check('ход завершился после отказа', r5['t'].strip()=='Готово.' and not r5['err'], r5)
+    check('полный авто: команда вне папки выполнилась сама (made.txt создан), без окна', os.path.exists(os.path.realpath(TH)+'/made.txt') and pg.locator('.sheet').count() == 0)
+    check('команда в папке проекта выполнилась (done.txt)', os.path.isfile(TP+'/done.txt'), [s for s in r5['ag']])
+    check('ход завершился итогом', r5['t'].strip()=='Готово.' and not r5['err'], r5)
     # 6. Откат правок ведёт в копию Termux (шаг записи, потом откат кнопкой)
     r6 = pg.evaluate(RUN, {'zip':'termux','folder':'kairema-work/p','script':[{'calls':[{'name':'write_file','args':{'path':'NEW.txt','content':'new\\n'}}]},{'text':'Записал NEW.txt.'}]})
     check('файл записан в копию Termux', os.path.isfile(TP+'/NEW.txt'))

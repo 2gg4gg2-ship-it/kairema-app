@@ -9,7 +9,7 @@
    Расширения: Coder.register({defs,has,call,meta,ready}) — так подключаются MCP-серверы (features/mcp/mcp.js).
    Где выполняется: Termux, если он установлен и разрешён (git, python, node…), иначе песочница приложения (Shell.kt, без git и python).
    Архив из чата (0.51.0): «Архив: песочница / Termux». В режиме Termux проект копируется из песочницы в $HOME/kairema-work/<имя>, и корнем агента становится копия (см. zipToTermux). Нет Termux или места — остаётся песочница, причина показывается в шаге агента.
-   Подтверждения (как у Codex): «Только чтение» · «Спрашивать» · «Правки сами» · «Полный авто». Опасные команды спрашиваются всегда.
+   Подтверждения (как у Codex): «Только чтение» · «Спрашивать» · «Правки сами» · «Полный авто». Опасные команды спрашиваются всегда, кроме «Полного авто»: он включается через подтверждение и выполняет всё сам.
    Файловые инструменты работают только внутри папки проекта; команды ограничить папкой нельзя (это оболочка телефона), поэтому
    режим «Полный авто» стоит включать осознанно. Откат: перед первой правкой файла в запуске его исходный текст запоминается
    (кнопка «Откатить правки», пока приложение открыто).
@@ -31,7 +31,7 @@ const Coder=(()=>{
   read:['Только чтение','Читает и ищет, ничего не меняет и не запускает'],
   ask:['Спрашивать','Читает сам; каждую правку и команду показывает и ждёт разрешения'],
   edit:['Правки сами','Файлы правит сам; команды (кроме безопасных вроде ls, git status) спрашивает'],
-  auto:['Полный авто','Правит и запускает всё сам; опасные команды (rm -r, sudo…) всё равно спрашивает']};
+  auto:['Полный авто','Правит и запускает всё сам, в том числе опасные команды (rm -r, sudo…). Включается после подтверждения']};
  const sq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
  /* Путь внутри проекта: относительный, без «..»; иначе null. */
  const rel=p=>{p=String(p==null?'.':p).trim().replace(/^\.\//,'');if(!p)p='.';if(p[0]==='/'||p[0]==='~'||/^[A-Za-z]:/.test(p)||p.split('/').some(x=>x==='..'))return null;return p};
@@ -489,8 +489,9 @@ let thinkTo=null;
   /* В Termux команда, которая меняет или удаляет что-то вне папки проекта, спрашивается всегда: и в «Полный авто», и после «всегда». */
   const outside=kind==='run'&&!!envC&&envC.be==='termux'&&outsideMut(String(a.command||''));
   let need=1;
-  if(outside)need=1;
-  else if(cfg.mode==='auto')need=!!dng;
+  /* «Полный авто» включён через подтверждение (autoConfirm): команды и правки выполняются сами, в том числе опасные и вне папки проекта. */
+  if(cfg.mode==='auto')need=0;
+  else if(outside)need=1;
   else if(cfg.mode==='edit')need=kind==='run'?!safeCmd(a.command):0;
   else if(kind==='run'&&safeCmd(a.command))need=0;
   else if(allow[kind]&&!dng)need=0;
@@ -769,7 +770,13 @@ async function pickDir(done){
   const mk=(w,html)=>{const x=el(html);w.append(x);return x};
   /* 1. Режим */
   const w1=part('Что агенту можно делать сам','Выберите, насколько самостоятельно он работает. В режиме «Полный авто» опасные команды (удаление, sudo) он всё равно подтверждает.');
-  const mm=mk(w1,'<div class="cdm"></div>'),rm=()=>{mm.innerHTML='';Object.keys(MODES).forEach(k=>{const b=el('<button class="cdo"><b></b><small></small></button>');$('b',b).textContent=L(MODES[k][0]);$('small',b).textContent=L(MODES[k][1]);b.classList.toggle('on',cfg.mode===k);b.onclick=()=>{cfg.mode=k;save();rm()};mm.append(b)})};rm();
+  const autoConfirm=ok=>{const s=sheet('<h2></h2><p class="cdq"></p><ul class="cdl"></ul><div class="two" style="margin-top:12px"><button class="btn ghost" data-n></button><button class="btn" data-y></button></div>');
+   $('h2',s).textContent=L('Включить «Полный авто»?');
+   $('.cdq',s).textContent=L('Агент будет сам выполнять всё, без вопросов:');
+   $('.cdl',s).innerHTML=[L('Команды, в том числе опасные (rm -r, sudo, удаление, установка) и вне папки проекта.'),L('Правки файлов сами, без показа и подтверждения.'),L('Работа до конца задачи (не больше 300 шагов). Остановить можно кнопкой «Стоп».'),L('Откат только через точки сохранения git. Без них изменения необратимы.'),L('Хуки проекта (hooks.json) работают как раньше.')].map(x=>'<li>'+x+'</li>').join('');
+   $('[data-n]',s).textContent=L('Отмена');$('[data-y]',s).textContent=L('Включить полный авто');
+   $('[data-n]',s).onclick=()=>s.close();$('[data-y]',s).onclick=()=>{s.close();ok()}};
+  const mm=mk(w1,'<div class="cdm"></div>'),rm=()=>{mm.innerHTML='';Object.keys(MODES).forEach(k=>{const b=el('<button class="cdo"><b></b><small></small></button>');$('b',b).textContent=L(MODES[k][0]);$('small',b).textContent=L(MODES[k][1]);b.classList.toggle('on',cfg.mode===k);b.onclick=()=>{if(k==='auto'&&cfg.mode!=='auto'){autoConfirm(()=>{cfg.mode='auto';save();rm()});return}cfg.mode=k;save();rm()};mm.append(b)})};rm();
   /* 2. Папка */
   const w2=part('Папка проекта','Рабочая папка агента: в ней он читает и правит файлы. Лежит внутри Termux или песочницы приложения.');
   const di=mk(w2,'<input class="cdi" data-d autocomplete="off" autocapitalize="off" spellcheck="false">');di.value=cfg.dir;di.onchange=()=>{const v=di.value.trim();cfg.dir=v&&!/\.\./.test(v)?v:'kairema-work';di.value=cfg.dir;envC=null;save()};
