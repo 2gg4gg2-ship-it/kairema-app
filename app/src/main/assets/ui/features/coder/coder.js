@@ -734,11 +734,13 @@ let thinkTo=null;
  function bar(v){
   const cmp=Chat&&Chat.cmp;if(!cmp)return;
   const anim=barAnim;barAnim=0;
-  const old=$('.cdb',v);if(old){if(anim&&!cfg.on&&!old.classList.contains('out')){old.classList.add('out');setTimeout(()=>old.remove(),240)}else old.remove()}
+  /* Чат был прокручен к последнему сообщению: полоска агента меняет высоту ленты, остаёмся внизу. */
+  const mb=$('.msgs',v),near=!!mb&&mb.scrollHeight-mb.scrollTop-mb.clientHeight<40,keep=()=>{if(near&&mb.isConnected&&mb._stk!==false)jump(mb)};
+  const old=$('.cdb',v);if(old){if(anim&&!cfg.on&&!old.classList.contains('out')){old.classList.add('out');setTimeout(()=>{old.remove();keep()},240)}else old.remove()}
   let b=$('[data-coder]',cmp);
   if(!b){const tb=$('[data-tb]',cmp);if(!tb)return;b=el('<button class="cb cdt" data-coder aria-label="Агент-программист" title="Агент-программист">'+ic('term')+'</button>');tb.before(b);b.onclick=()=>{cfg.on=cfg.on?0:1;save();barAnim=1;b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump');if(cfg.on&&!localStorage.getItem('kairema.coder.seen')){try{localStorage.setItem('kairema.coder.seen','1')}catch(e){}panel()}bar(v)}}
   b.classList.toggle('on',!!cfg.on);b.setAttribute('aria-pressed',cfg.on?'true':'false');
-  if(cfg.on){const x=el('<button class="cdb"></button>');x.textContent=L('Агент')+' · '+L(MODES[cfg.mode][0])+' · '+fold();if(anim)x.classList.add('in');x.onclick=panel;cmp.before(x)}}
+  if(cfg.on){const x=el('<button class="cdb"></button>');x.textContent=L('Агент')+' · '+L(MODES[cfg.mode][0])+' · '+fold();if(anim)x.classList.add('in');x.onclick=panel;cmp.before(x)}keep();/* полоска доводит высоту ленты ещё несколько кадров: следим за ней недолго */if(near&&mb&&window.ResizeObserver){const ro=new ResizeObserver(keep);ro.observe(mb);setTimeout(()=>ro.disconnect(),1200)}}
  /* Выбор папки проекта: обзор каталогов в Termux или песочнице. */
 async function pickDir(done){
   const s=sheet('<h2></h2><div class="cdwd" data-w></div><div class="cdls" data-l></div><div class="two" style="margin-top:10px"><button class="btn ghost" data-x></button><button class="btn" data-ok></button></div>');

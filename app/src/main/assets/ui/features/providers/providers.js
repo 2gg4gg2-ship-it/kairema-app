@@ -29,6 +29,9 @@ async function fetchModelList(p){
  if(!Native.on){await wait(600);l=[{id:'demo-free',name:'Demo free',free:true},{id:'demo-paid',name:'Demo paid',free:false}]}
  else{let raw='';await Native.run('models',[JSON.stringify({id:p.id,url:p.url})],t=>{raw+=t});l=normModels(JSON.parse(raw||'[]'))}
  MCACHE[p.id]={t:Date.now(),l};if(typeof Caps!=='undefined')Caps.learn(p.id,l);return l}
+/* Метка цены провайдера (Бесплатная/Платная): из сохранённого выбора модели или из уже загруженного списка моделей. */
+function provFree(p){if(!p)return undefined;if(typeof p.free==='boolean')return p.free;const c=MCACHE[p.id],m=c&&(c.l||[]).find(x=>x&&x.id===p.model);return m&&typeof m.free==='boolean'?m.free:undefined}
+function provSetFree(p,f){if(typeof f==='boolean')p.free=f;else delete p.free}
 /* Выбор модели: вкладки «Все / Бесплатные / Платные» с плавным переключением в обе стороны,
    поиск, читаемые строки (название, id, метка цены). Стили: features/providers/providers.css */
 const mdlShort=id=>{const p=String(id).split('/');return p[p.length-1]||id};
@@ -74,7 +77,7 @@ function pickModel(rawList,cur,onPick,pv0){
   const sect=(title,arr)=>{
    if(!arr.length||shown>=lim)return;
    if(title){const h=el('<p class="mdl-sec"></p>');h.style.setProperty('--i',Math.min(shown,9));h.textContent=title+' ('+arr.length+')';box.append(h)}
-   for(const m of arr){if(shown>=lim)break;const r=mdlRow({id:m.id,name:m.name,free:priced?!!m.free:undefined,caps:(typeof Caps!=='undefined'&&Caps.of)?{...Caps.of(m),srch:!!(pv0&&typeof Tools!=='undefined'&&Tools.webKind&&Tools.webKind({url:pv0.url,model:m.id}))}:null,on:m.id===cur,i:shown});r.onclick=()=>{s.close();onPick(m.id)};box.append(r);shown++}};
+   for(const m of arr){if(shown>=lim)break;const r=mdlRow({id:m.id,name:m.name,free:priced?!!m.free:undefined,caps:(typeof Caps!=='undefined'&&Caps.of)?{...Caps.of(m),srch:!!(pv0&&typeof Tools!=='undefined'&&Tools.webKind&&Tools.webKind({url:pv0.url,model:m.id}))}:null,on:m.id===cur,i:shown});r.onclick=()=>{s.close();onPick(m.id,m.free)};box.append(r);shown++}};
   sect(priced&&mode===0?(en?'Free':'Бесплатные'):'',fr);sect(priced&&mode===0?(en?'Paid':'Платные'):'',pd);
   if(!f.length){const e=el('<p class="mdl-empty"></p>');e.textContent='Ничего не найдено';box.append(e)}
   cnt.textContent=(en?'Models found: ':'Найдено моделей: ')+f.length;
@@ -98,7 +101,7 @@ function modelMenu(){
   b.disabled=true;b.innerHTML='<span class="spin"></span>Загружаю модели…';stt.className='stat';stt.textContent='';
   try{
    const l=await fetchModelList(cur);s.close();
-   pickModel(l,cur.model,m=>{cur.model=m;saveProviders();apiView();toast(m)},cur)
+   pickModel(l,cur.model,(m,f)=>{cur.model=m;provSetFree(cur,f);saveProviders();apiView();toast(m)},cur)
   }catch(x){stt.className='stat bad';stt.textContent='✗ '+x.message;b.disabled=false;b.textContent='Выбрать другую модель'}}}
 function chatProvForm(i,done){
  const e=S.providers[i]||{},id=e.id||pid();
@@ -122,14 +125,14 @@ function chatProvForm(i,done){
    const auto=!!sv._auto;sv._auto=0;
    const g=k=>$(`[data-k=${k}]`,b).value.trim(),kv=g('key'),url=g('url'),name=g('name');
    const reset=()=>{sv.disabled=false};
-   const choose=()=>pickModel(okList,e.model,async m=>{
+   const choose=()=>pickModel(okList,e.model,async (m,f)=>{
     sv.disabled=true;sv.innerHTML='<span class="spin"></span>Проверяем модель…';stt.className='stat';stt.textContent='';
     let err='';const sh=slowHint(sv);
     if(!Native.on)await wait(900);
     else{try{await Native.run('verify',[JSON.stringify({id,url,model:m})])}catch(x){err=x.message}}
     clearTimeout(sh);sv.innerHTML='Выбрать модель';reset();
     if(err){stt.className='stat bad';stt.textContent='✗ '+err+' ('+m+')';return}
-    const p={id,name,model:m,url,ok:true};
+    const p={id,name,model:m,url,ok:true};provSetFree(p,f);
     if(i<0)S.providers.push(p);else S.providers[i]=p;
     saved=true;saveProviders();done();toast('Провайдер подключён');
     stt.className='stat ok';stt.textContent='✓ Подключено';setTimeout(()=>d.close(),700)},{url});

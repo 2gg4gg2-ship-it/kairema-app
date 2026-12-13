@@ -70,8 +70,8 @@ const SetLayout=(()=>{
   const nm=(k,t,sub)=>{const e=rows.get(k);if(!e)return;const b=e.querySelector('b'),sm=e.querySelector('small');if(b)b.textContent=t;if(sm&&sub)sm.textContent=sub};
   nm('add','Провайдеры ИИ','Название, API URL и ключ');nm('adds','Провайдер поиска','Подключение поиска в интернете');
   const pv=take(QUICK);
-  if(pv){const m=((pv.textContent||'').match(/\d+/)||['0'])[0],a=rows.get('add'),sm=a&&a.querySelector('small');
-   if(sm&&m!=='0')sm.textContent=(typeof L==='function'?L('Подключено: '):'Подключено: ')+m;pv.remove()}
+  if(pv){const cn=[...S.providers,...S.sproviders].filter(x=>x&&x.ok),a=rows.get('add'),sm=a&&a.querySelector('small');
+   if(sm&&cn.length){sm.dataset.pvn='1';sm.textContent=(typeof L==='function'?L('Подключено: '):'Подключено: ')+cn.length+' · '+cn.map(x=>x.name||'').filter(Boolean).join(', ')}pv.remove()}
   /* 3. группы по смыслу: сначала ИИ и подключения (провайдеры сверху), потом основное */
   SEC.forEach(s=>{const r=s.k.map(take).filter(Boolean);if(r.length){if(s.live)r.forEach((e,i)=>live(e,s.k[i]));root.append(head(s.t),group(r))}});
   /* 4. остальные строки других модулей */

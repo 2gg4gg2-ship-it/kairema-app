@@ -43,3 +43,6 @@
 @keyframes mdl-fl{from{opacity:0;transform:translateX(-34px)}}
 @keyframes mdl-fu{from{opacity:0;transform:translateY(12px)}}
 @keyframes mdl-pop{from{opacity:0;transform:scale(.3) rotate(-25deg)}}
+
+/* 0.62.0: карточка провайдера показывает модель целиком (без «…»), метка цены стоит рядом с названием */
+.card.pv small,small[data-pvn]{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
