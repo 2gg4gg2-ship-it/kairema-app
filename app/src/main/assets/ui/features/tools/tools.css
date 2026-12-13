@@ -28,8 +28,8 @@
 .tm-ck{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--blue);color:var(--on)}.tm-ck svg{width:14px;height:14px}
 .tm-tile.off{opacity:.55;background:var(--s1)}.tm-tile.off .tm-i,.tm-tile.off .tm-n{color:var(--tx2)}
 /* размышления */
-.think{margin:2px 0 8px;border:1px solid var(--line);border-radius:10px;background:var(--s1);overflow:hidden;font-family:var(--sans)}
-.think summary{cursor:pointer;list-style:none;padding:6px 10px;display:flex;align-items:center;gap:6px;font:500 12px var(--body);color:var(--tx2)}
+.think{margin:2px 0 6px;border:0;background:transparent;font-family:var(--sans)}
+.think summary{cursor:pointer;list-style:none;padding:4px 0;display:flex;align-items:center;gap:6px;font:500 12px var(--body);color:var(--tx2)}
 .think summary::-webkit-details-marker{display:none}
 .think summary::before{content:'›';display:inline-block;font:600 15px/1 var(--mono);transition:transform .2s var(--ease)}
 .think[open] summary::before{transform:rotate(90deg)}
@@ -41,9 +41,9 @@
 .tk-dots i:nth-child(3){animation-delay:.3s}
 @keyframes tkdot{0%,80%,100%{opacity:.2}40%{opacity:1}}
 .tk-n{margin-left:auto;font:500 11px var(--mono);opacity:.65;white-space:nowrap}
-.tlive{margin:0 10px 8px;padding-left:8px;border-left:2px solid var(--line);max-height:14.5em;overflow:hidden;font:12px/1.45 var(--body);color:var(--tx2);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(transparent,#000 40%);mask-image:linear-gradient(transparent,#000 40%)}
+.tlive{margin:0 0 4px;padding:0;background:transparent;max-height:14.5em;overflow:hidden;font:12px/1.45 var(--body);color:var(--tx2);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(transparent,#000 40%);mask-image:linear-gradient(transparent,#000 40%)}
 .tlive:empty{display:none}
-.think .tbody{padding:0 10px 8px;max-height:200px;overflow:auto;font:12px/1.45 var(--body);color:var(--tx2)}
+.think .tbody{padding:0 0 6px;max-height:200px;overflow:auto;font:12px/1.45 var(--body);color:var(--tx2)}
 .think.done .tlive,.think.done .tk-g,.think.done .tk-dots,.think.done .tk-n{display:none}
 .tk-st{position:relative;padding-left:18px}
 .tk-st::before{content:"";position:absolute;left:4px;top:20px;bottom:-4px;width:1px;background:var(--line)}
