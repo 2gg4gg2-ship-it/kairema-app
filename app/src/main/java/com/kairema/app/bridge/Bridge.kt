@@ -14,6 +14,9 @@ import com.kairema.app.terminal.Shell
 import com.kairema.app.terminal.TermuxRunner
 import com.kairema.app.update.Updater
 import com.kairema.app.github.GithubApi
+import com.kairema.app.shot.Shot
+import com.kairema.app.shot.ShotRules
+import java.io.File
 import com.kairema.app.share.ShareFiles
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -306,6 +309,29 @@ class Bridge(private val ctx: Context, private val web: WebView) {
                 done(reqId, null)
             } catch (e: Exception) {
                 done(reqId, netError(e))
+            }
+        }
+    }
+
+    /** Снимок HTML-файла агента: JPEG в base64 одним куском. dir — папка проекта в песочнице, path — файл внутри неё. */
+    @JavascriptInterface
+    fun shot(t: String, reqId: String, dir: String, path: String, width: Int, height: Int, waitMs: Int) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        val root = File(ctx.filesDir, "work")
+        val file = ShotRules.safeFile(root, dir, path)
+        if (file == null) {
+            done(reqId, "файл не найден в папке агента или это не HTML")
+            return
+        }
+        Shot.capture(ctx, root, file, ShotRules.clampW(width), ShotRules.clampH(height), ShotRules.clampWait(waitMs)) { b64, err ->
+            if (b64 != null) {
+                push(reqId, b64)
+                done(reqId, null)
+            } else {
+                done(reqId, err ?: "снимок не получился")
             }
         }
     }

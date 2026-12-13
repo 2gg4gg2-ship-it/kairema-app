@@ -227,7 +227,7 @@ with sync_playwright() as p:
     check('лимит шагов подагента: он останавливается и просит отчёт без инструментов', len(sr) <= 14 and 'tools' not in sr[-1]['prov'], len(sr))
 
     # ===== 5. MCP =====
-    check('Mcp: модуль подключён к агенту', pg.evaluate("typeof Mcp!=='undefined'&&Coder.allTools().length===12"))
+    check('Mcp: модуль подключён к агенту', pg.evaluate("typeof Mcp!=='undefined'&&Coder.allTools().length===13"))
     pg.evaluate("Mcp._reset();Mcp.list().length");
     pg.evaluate("localStorage.setItem('kairema.mcp.v1',JSON.stringify([{id:'t1',name:'test',url:'https://mcp.test/mcp',on:1,tok:1}]))")
     pg.evaluate('Mcp._load()')

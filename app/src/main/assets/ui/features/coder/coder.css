@@ -32,3 +32,5 @@
 .cdp2{margin-top:14px}.cdp2 .cdl{margin:0 0 3px;font-size:13px;font-weight:600;color:var(--tx)}
 .cdhint{font-size:11.5px;line-height:1.4;color:var(--tx2);margin-bottom:6px}
 .cdbody{max-height:calc(100vh - 410px);min-height:160px;overflow:auto;padding-bottom:4px}
+
+.shotimg{display:block;width:100%;max-width:260px;border-radius:10px;border:1px solid var(--line);margin:6px 0 2px}
