@@ -103,9 +103,12 @@ const Tools=(()=>{
    if(out.length&&!m&&p.length<20){out[out.length-1].body+='\n\n'+p;continue}
    out.push({t:title,b:body===p&&!m?p:body})}
   return out};
+ api.tkTick=e=>()=>{if(e._done||!e.isConnected){clearInterval(e._iv);return}$('.tk-n',e).textContent=Math.round(((e._acc||0)+Date.now()-e._t0)/1000)+' '+L('с')};
  api.thought=(d,m,t)=>{
   let e=d._th;
-  if(!e){e=el(`<details class="think" open><summary><span class="tk-g">✻</span><span class="tk-t">${L('Думаю')}</span><span class="tk-dots"><i></i><i></i><i></i></span><span class="tk-n"></span></summary><div class="tlive"></div><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;e._t0=Date.now();e._m=m;m.thinkOpen=m.thinkOpen||{};$('.tk-n',e).textContent='0 '+L('с');e._iv=setInterval(()=>{if(e._done||!e.isConnected){clearInterval(e._iv);return}$('.tk-n',e).textContent=api.secs(e._t0)+' '+L('с')},1000)}
+  if(!e){e=el(`<details class="think" open><summary><span class="tk-g">✻</span><span class="tk-t">${L('Думаю')}</span><span class="tk-dots"><i></i><i></i><i></i></span><span class="tk-n"></span></summary><div class="tlive"></div><div class="tbody"></div></details>`);d.insertBefore(e,$('.bd',d));d._th=e;e._acc=0;e._t0=Date.now();m.thinkOpen=m.thinkOpen||{};$('.tk-n',e).textContent='0 '+L('с');e._iv=setInterval(api.tkTick(e),1000)}
+  else if(e._done){e._done=false;e._t0=Date.now();e.open=true;e.classList.remove('done');$('.tk-t',e).textContent=L('Думаю');m.think=(m.think||'')+'\n\n';e._iv=setInterval(api.tkTick(e),1000)}
+  e._m=m;
   m.think=(m.think||'')+t;
   if(e._raf)return;
   e._raf=requestAnimationFrame(()=>{e._raf=0;api.drawLive(d,m)})};
@@ -126,7 +129,7 @@ const Tools=(()=>{
    if(!x.b||x.b===x.t)r.classList.add('nob');
    tb.append(r)});
   if(e.open)tb.scrollTop=1e6};
- api.thoughtDone=d=>{const e=d._th;if(!e||e._done)return;e._done=true;e._t1=Date.now();clearInterval(e._iv);e.open=false;$('.tk-t',e).textContent=L('Размышление')+': '+api.secs(e._t0,e._t1)+' '+L('с');e.classList.add('done');$('.tlive',e).textContent='';$('.tk-n',e).textContent='';if(e._m)api.drawThink(d,e._m)};
+ api.thoughtDone=d=>{const e=d._th;if(!e||e._done)return;e._done=true;clearInterval(e._iv);e._acc=(e._acc||0)+(Date.now()-e._t0);e.open=false;$('.tk-t',e).textContent=L('Размышление')+': '+Math.max(1,Math.round(e._acc/1000))+' '+L('с');e.classList.add('done');$('.tlive',e).textContent='';$('.tk-n',e).textContent='';if(e._m)api.drawThink(d,e._m)};
  /* Секунды размышления (для заголовка «Размышление: 42 с») */
  api.secs=(a,b)=>Math.max(1,Math.round(((b||Date.now())-a)/1000));
  /* Правило для модели: ход рассуждений короткими абзацами с заголовком в жирном, без сплошного текста */

@@ -530,7 +530,7 @@ let thinkTo=null;
    const prevStop=(()=>{const a=[...msgs].reverse().find(x=>x&&x.r==='a'&&x!==m);return !!(a&&a.stopped)})();
    const sys=sysPrompt()+sysAgent()+(typeof Tools!=='undefined'?Tools.thinkRule:'')+(prevStop?CONT_NOTE:'')+(typeof sysExtra==='function'?sysExtra(msgs):'')+'\n\n[НАВЫКИ] Доступны навыки (пользователь вызывает командой /имя, ты можешь загрузить инструментом skill): '+skList.map(x=>x.n+' — '+x.d).join('; ')+'.'+ins+langRule(last&&(last.q||last.t));
    netNote=t=>{bd.textContent=t;scl(box)};
-   const turn=async tools=>{bd.textContent='';d._th=null;const tk={};let seen=0;thinkTo=t=>{if(typeof Tools!=='undefined')Tools.thought(d,tk,t)};
+   const turn=async tools=>{bd.textContent='';const tk=d._tk||(d._tk={});let seen=0;thinkTo=t=>{if(typeof Tools!=='undefined')Tools.thought(d,tk,t)};
     try{return await llm(p,anth,sys,conv,tools?allTools():null,t=>{if(!seen){seen=1;if(typeof Tools!=='undefined')Tools.thoughtDone(d)}bd.textContent=t;scl(box)})}
     finally{thinkTo=null;if(typeof Tools!=='undefined')Tools.thoughtDone(d)}};
    /* Подагент: свой контекст, только чтение (list_dir, read_file, search, web_fetch), возвращает отчёт. */
