@@ -25,6 +25,7 @@ const Coder=(()=>{
  const langRule=t=>'\n\n[ЯЗЫК ОТВЕТА] Всегда пиши на языке последнего сообщения пользователя'+(/[а-яёіїєґ]/i.test(String(t||''))?' (русский или украинский, как у пользователя)':'')+': и текст между шагами, и итог. Не переходи на китайский или другой язык, даже если файлы, веб-страницы и ответы инструментов на другом языке. Код, команды и имена файлов не переводи.';
  try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'))}catch(e){}
  cfg.zip=cfg.zip==='termux'?'termux':'sandbox';
+ cfg.view=cfg.view===0?0:1;
  const save=()=>{try{localStorage.setItem(KS,JSON.stringify(cfg))}catch(e){}};
  const MODES={
   read:['Только чтение','Читает и ищет, ничего не меняет и не запускает'],
@@ -467,8 +468,8 @@ let thinkTo=null;
    text+=t;if(onText)onText(text)});
   live.add(h);try{await h}finally{live.delete(h)}
   return{text,calls,cut}}
- const ASK=(title,body)=>new Promise(res=>{const s=sheet('<h2></h2><pre class="cdp"></pre><div class="two" style="margin-top:12px"><button class="btn ghost" data-n></button><button class="btn" data-y></button></div><button class="btn ghost" data-a style="width:100%;margin-top:8px"></button>');
-  $('h2',s).textContent=title;$('pre',s).textContent=body;$('[data-n]',s).textContent=L('Отклонить');$('[data-y]',s).textContent=L('Разрешить');$('[data-a]',s).textContent=L('Разрешать такое до конца чата');
+ const ASK=(title,body,line)=>new Promise(res=>{const s=sheet('<h2></h2><p class="cdq"></p><details class="cdpd"><summary></summary><pre class="cdp"></pre></details><div class="two" style="margin-top:12px"><button class="btn ghost" data-n></button><button class="btn" data-y></button></div><button class="btn ghost" data-a style="width:100%;margin-top:8px"></button>');
+  $('h2',s).textContent=title;$('.cdq',s).textContent=line||title;$('.cdpd summary',s).textContent=L('Подробнее');$('pre',s).textContent=body;$('[data-n]',s).textContent=L('Отказать');$('[data-y]',s).textContent=L('Разрешить');$('[data-a]',s).textContent=L('Разрешить всегда для этого типа');
   let done=0;const fin=v=>{if(done)return;done=1;sheetNow=null;s.close();res(v)};sheetNow={fin};
   $('[data-n]',s).onclick=()=>fin('no');$('[data-y]',s).onclick=()=>fin('once');$('[data-a]',s).onclick=()=>fin('always');
   s.addEventListener('click',e=>{if(e.target===s)fin('no')})});
@@ -495,15 +496,71 @@ let thinkTo=null;
   else if(allow[kind]&&!dng)need=0;
   if(!need)return{ok:1};
   const body=kind==='run'?'$ '+a.command+(dng?'\n\nВНИМАНИЕ: команда выглядит опасной.':'')+(outside?'\n\nВНЕ ПАПКИ ПРОЕКТА: команда меняет файлы за пределами папки проекта.':''):(n==='edit_file'?a.path+'\n\n'+prev(a.old,a.new):n==='apply_patch'?patchPrev(a):a.path+'\n\n'+String(a.content||'').slice(0,1200)+(String(a.content||'').length>1200?'\n…':''));
+  const line=(dng?L('Опасная команда. '):outside?L('Вне папки проекта. '):'')+(kind==='run'?'$ '+String(a.command||'').replace(/\s+/g,' ').slice(0,140):(a.path||short(n,a)));
   Native.sync('agentNotify','Агент ждёт разрешения',(kind==='run'?'$ '+a.command:a.path)||short(n,a));
-  const v=await ASK(kind==='run'?L('Выполнить команду?'):(n==='edit_file'?L('Изменить файл?'):n==='apply_patch'?L('Применить правки?'):L('Записать файл?')),body);
+  const v=await ASK(kind==='run'?L('Выполнить команду?'):(n==='edit_file'?L('Изменить файл?'):n==='apply_patch'?L('Применить правки?'):L('Записать файл?')),body,line);
   if(v==='no')return{ok:0,why:'Пользователь отклонил это действие. Не повторяй его, предложи другой путь или спроси, что делать.'};
   if(v==='always'&&!dng&&!outside)allow[kind]=1;
   return{ok:1}}
  /* ---- Карточки шагов ---- */
  const short=(n,a)=>{const x=a.path||a.command||a.pattern||a.url||a.description||(Array.isArray(a.edits)?a.edits.length+' правок':'');return n+(x?' '+String(x).replace(/\s+/g,' ').slice(0,80):'')};
- const stepEl=s=>{const d=document.createElement('details');d.className='cds '+(s.k==='say'?'say':s.st||'');const u=document.createElement('summary');u.textContent=s.k==='say'?String(s.t).replace(/\s+/g,' ').slice(0,90):({run:'… ',ok:'✓ ',err:'✗ ',no:'⊘ '}[s.st]||'')+s.h;d.append(u);const b=document.createElement('pre');b.textContent=s.k==='say'?s.t:(s.d||'')+(s.o?(s.d?'\n\n':'')+s.o:'');if(b.textContent)d.append(b);if(s.img){d.open=true;const im=document.createElement('img');im.className='shotimg';im.src=s.img;im.alt=L('Снимок');d.append(im)}return d};
- const cardsFor=(d,m)=>{let c=$('.cdc',d);if(!c){c=document.createElement('div');c.className='cdc';const bd=$('.bd',d);d.insertBefore(c,bd)}c.innerHTML='';if(m.plan&&m.plan.length){const pl=document.createElement('div');pl.className='cdpl';m.plan.forEach(x=>{const r=document.createElement('div');r.className='cdpi '+x.s;r.textContent=({done:'☑ ',doing:'▶ ',pending:'☐ '}[x.s]||'☐ ')+x.t;pl.append(r)});c.append(pl)}(m.ag||[]).forEach(s=>c.append(stepEl(s)));return c};
+ /* Ход агента в ленте. Это только показ: шаги одной строкой, подряд идущие собираются в группу, код и вывод раскрываются по нажатию. История для модели (conv, role tool) не меняется. */
+ const STL={run_command:'Запустил',read_file:'Прочитал',list_dir:'Открыл папку',search:'Искал',edit_file:'Изменил',write_file:'Записал',apply_patch:'Изменил файлы:',web_fetch:'Открыл сайт',task:'Подагент:'};
+ const GLY={run:'…',ok:'✓',err:'✗',no:'⊘'};
+ const shState=new WeakMap(),grState=new WeakMap(),shFull=new WeakSet();
+ const ruSteps=n=>{const k=n%100,j=n%10;return j===1&&k!==11?'шаг':(j>=2&&j<=4&&(k<12||k>14))?'шага':'шагов'};
+ const stepLbl=s=>{const h=String(s.h||''),w=STL[s.n];if(!w||h.indexOf(s.n)!==0)return h;return (L(w)+' '+h.slice(s.n.length).trim()).trim()};
+ const diffCount=t=>{let a=0,b=0;String(t||'').split('\n').forEach(l=>{if(/^\+ /.test(l))a++;else if(/^− /.test(l))b++});return a||b?' (+'+a+' −'+b+')':''};
+ const stepBody=s=>{
+  const full=(s.d||'')+(s.o?(s.d?'\n\n':'')+s.o:'');
+  if(!full.trim())return null;
+  const LN=20,lines=full.split('\n'),wrap=document.createElement('div');
+  const p=document.createElement('pre');wrap.append(p);
+  const show=all=>{p.textContent=(all||lines.length<=LN)?full:lines.slice(0,LN).join('\n')};
+  show(shFull.has(s));
+  if(lines.length>LN&&!shFull.has(s)){const b=document.createElement('button');b.className='cdmore';b.textContent=L('показать всё')+' ('+lines.length+')';b.onclick=e=>{e.preventDefault();e.stopPropagation();shFull.add(s);show(true);b.remove()};wrap.append(b)}
+  return wrap};
+ const rowEl=s=>{
+  const d=document.createElement('details');d.className='cds '+(s.st||'');
+  const u=document.createElement('summary');
+  const t=document.createElement('span');t.className='cdt1';t.textContent=stepLbl(s)+(s.n==='edit_file'?diffCount(s.d):'');
+  const g=document.createElement('span');g.className='cdg1';g.textContent=GLY[s.st]||'';
+  u.append(t,g);d.append(u);
+  const b=stepBody(s);if(b)d.append(b);
+  if(s.img){const im=document.createElement('img');im.className='shotimg';im.src=s.img;im.alt=L('Снимок');d.append(im)}
+  d.open=shState.has(s)?shState.get(s):(!!s.img||cfg.view===0);
+  d.addEventListener('toggle',()=>shState.set(s,d.open));
+  return d};
+ const sayEl=s=>{const p=document.createElement('div');p.className='cdsay';p.textContent=String(s.t);return p};
+ const grpEl=items=>{
+  const tools=items.filter(s=>s.k==='tool'),key=tools[0];
+  const run=tools.some(s=>s.st==='run'),bad=tools.filter(s=>s.st==='err').length,ref=tools.filter(s=>s.st==='no').length,n=tools.length;
+  const d=document.createElement('details');d.className='cdgrp'+(run?' run':'');
+  d.open=grState.has(key)?grState.get(key):cfg.view===0;
+  d.addEventListener('toggle',()=>grState.set(key,d.open));
+  const u=document.createElement('summary');
+  u.textContent=(run?L('Выполняется')+'… ':L('Выполнено')+' ')+n+' '+L(ruSteps(n))+(bad?' · '+L('ошибок')+': '+bad:'')+(ref?' · '+L('отклонено')+': '+ref:'');
+  d.append(u);
+  const body=document.createElement('div');body.className='cdgb';
+  items.forEach(s=>body.append(s.k==='say'?sayEl(s):rowEl(s)));
+  d.append(body);return d};
+ /* Подряд идущие шаги — одна группа. Скриншот и отметка контрольной точки стоят отдельно. Одиночный шаг без пояснений — просто строка. */
+ const feed=list=>{
+  const out=[];let cur=null;
+  list.forEach(s=>{
+   if(s.img||(s.k==='tool'&&s.n==='checkpoint')){cur=null;out.push({one:s});return}
+   if(!cur){cur={items:[]};out.push(cur)}
+   cur.items.push(s)});
+  const f=document.createDocumentFragment();
+  out.forEach(x=>{
+   if(x.one){f.append(rowEl(x.one));return}
+   const tools=x.items.filter(s=>s.k==='tool');
+   if(!tools.length)x.items.forEach(s=>f.append(sayEl(s)));
+   else if(tools.length===1&&!x.items.some(s=>s.k==='say'))f.append(rowEl(tools[0]));
+   else f.append(grpEl(x.items))});
+  return f};
+ const cardsFor=(d,m)=>{let c=$('.cdc',d);if(!c){c=document.createElement('div');c.className='cdc';const bd=$('.bd',d);d.insertBefore(c,bd)}c.innerHTML='';if(m.plan&&m.plan.length){const pl=document.createElement('div');pl.className='cdpl';m.plan.forEach(x=>{const r=document.createElement('div');r.className='cdpi '+x.s;r.textContent=({done:'☑ ',doing:'▶ ',pending:'☐ '}[x.s]||'☐ ')+x.t;pl.append(r)});c.append(pl)}c.append(feed(m.ag||[]));return c};
+ i18nAdd({"Выполняется":"Running","Выполнено":"Done","шаг":"step","шага":"steps","шагов":"steps","ошибок":"errors","отклонено":"refused","показать всё":"show all","Запустил":"Ran","Прочитал":"Read","Открыл папку":"Listed folder","Искал":"Searched","Изменил":"Edited","Записал":"Wrote","Изменил файлы:":"Edited files:","Открыл сайт":"Opened site","Подагент:":"Subagent:","Снимок":"Screenshot","Подробнее":"Details","Отказать":"Deny","Разрешить всегда для этого типа":"Always allow this type","Опасная команда. ":"Dangerous command. ","Вне папки проекта. ":"Outside the project folder. ","Показ шагов агента":"Agent step view","Кратко":"Brief","Подробно":"Detailed","Шаги агента показываются одной строкой, подробности открываются по нажатию. «Подробно»: все шаги и результаты сразу раскрыты.":"Agent steps show as one line each; details open on tap. \"Detailed\": all steps and results are expanded."});
  const colorDiff=(pre,t)=>{pre.textContent='';String(t).split('\n').forEach(l=>{const r=document.createElement('div');r.textContent=l||' ';if(/^\+(?!\+\+)/.test(l))r.className='dp';else if(/^-(?!--)/.test(l))r.className='dm';else if(/^@@/.test(l))r.className='dh';pre.append(r)})};
  /* Кнопки под ответом агента: «Изменения» и откат (по контрольной точке git или по снимкам файлов этого запуска). */
  function actions(d,m,mine){
@@ -727,6 +784,9 @@ async function pickDir(done){
   /* 4б. Архив из чата */
   const wz=part('Архив: песочница / Termux','Что делать с zip, прикреплённым к чату. «Песочница»: архив остаётся в приложении (без git и python). «Termux»: проект копируется в $HOME/kairema-work, и агент работает там (есть git и python). Если Termux недоступен, агент вернётся в песочницу и скажет почему. Проекты больше 12 МБ в Termux не копируются.');
   seg(mk(wz,'<div class="cdr" data-z></div>'),[['sandbox',L('Песочница')],['termux','Termux']],()=>cfg.zip==='termux'?'termux':'sandbox',v=>{cfg.zip=v});
+  /* 4в. Показ шагов */
+  const wv=part('Показ шагов агента','Шаги агента показываются одной строкой, подробности открываются по нажатию. «Подробно»: все шаги и результаты сразу раскрыты.');
+  seg(mk(wv,'<div class="cdr" data-v></div>'),[[1,L('Кратко')],[0,L('Подробно')]],()=>cfg.view===0?0:1,v=>cfg.view=v);
   /* 5. Инструкции */
   const w5=part('Читать правила проекта','Если в папке есть файл KAIREMA.md, AGENTS.md или CLAUDE.md, агент прочитает его перед работой как правила проекта (стиль, как запускать тесты).');
   seg(mk(w5,'<div class="cdr" data-n></div>'),[[1,L('Да')],[0,L('Нет')]],()=>cfg.instr===0?0:1,v=>cfg.instr=v);

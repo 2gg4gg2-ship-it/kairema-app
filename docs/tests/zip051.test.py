@@ -140,9 +140,9 @@ with sync_playwright() as p:
     pg.evaluate("""()=>{window.__res=undefined;window.__p=(async()=>{const a={zip:'termux',folder:'kairema-work/p',script:[{calls:[{name:'run_command',args:{command:'touch "$HOME/made.txt"'}}]},{calls:[{name:'run_command',args:{command:'echo ok > done.txt'}}]},{text:'Готово.'}]};
         window.__res=await (%s)(a)})()}""" % RUN)
     pg.wait_for_selector("text=Выполнить команду?", timeout=20000)
-    body = pg.locator('.sheet pre, .cdp').first.inner_text()
+    body = pg.locator('.sheet pre, .cdp').first.text_content()
     check('запрос подтверждения помечен «вне папки проекта»', 'ВНЕ ПАПКИ ПРОЕКТА' in body, body[:200])
-    pg.get_by_role('button', name='Отклонить', exact=True).first.click()
+    pg.get_by_role('button', name='Отказать', exact=True).first.click()
     pg.wait_for_function("window.__res!==undefined", timeout=30000)
     r5 = pg.evaluate("window.__res")
     check('отклонённая команда не выполнилась (made.txt не создан)', not os.path.exists(os.path.realpath(TH)+'/made.txt'))

@@ -100,7 +100,7 @@ with sync_playwright() as p:
     check('идентификаторы вызовов совпадают с tool_call_id', all(any(c['id'] == t['tool_call_id'] for x in last if x.get('tool_calls') for c in x['tool_calls']) for t in tm))
     check('системный запрос содержит режим агента и среду', 'РЕЖИМ АГЕНТА' in reqs[0]['prov']['system'] and 'песочница' in reqs[0]['prov']['system'])
     check('в истории чата остался только итог, а не ход работы', pg.evaluate("S.apiMsgs.length")==2 and pg.evaluate("(Ctx.view?Ctx.view(S.apiMsgs):S.apiMsgs).every(x=>!x.calls)"))
-    check('карточки шагов нарисованы', pg.locator('#v-api .cdc .cds').count() >= 7, pg.locator('#v-api .cdc .cds').count())
+    check('0.58.0: 5 шагов в одной группе «Выполнено», пояснения отдельным классом cdsay (2)', pg.locator('#v-api .cdc .cds').count() == 5 and pg.locator('#v-api .cdc .cdgrp').count() == 1 and pg.locator('#v-api .cdc .cdsay').count() == 2, (pg.locator('#v-api .cdc .cds').count(), pg.locator('#v-api .cdc .cdsay').count()))
     cda = pg.locator('#v-api .cda').inner_text()
     check('git есть: контрольная точка, кнопки «Изменения» и «Откатить к точке»', 'Изменения' in cda and 'Откатить к точке' in cda, cda)
     cp = pg.evaluate("S.apiMsgs[S.apiMsgs.length-1].cp")
@@ -161,16 +161,16 @@ with sync_playwright() as p:
         {'calls': [{'name': 'run_command', 'args': {'command': 'ls'}}, {'name': 'run_command', 'args': {'command': 'touch made.txt'}}]},
         {'text': 'Готово.'}]))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='ask';Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'});window.__pr=respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')})();0")
-    pg.wait_for_selector('.sheet .cdp'); 
-    body = pg.locator('.sheet .cdp').inner_text()
+    pg.wait_for_selector('.sheet .cdp', state='attached'); 
+    body = pg.locator('.sheet .cdp').text_content()
     check('ask: окно разрешения показывает файл и изменение', 'calc.py' in body and '− ' in body and '+ ' in body, body)
     pg.evaluate("document.querySelector('.sheet [data-n]').click()"); pg.wait_for_timeout(600)
     check('ask: после отказа файл не тронут', 'a - b' in open(os.path.join(PROJ, 'calc.py')).read())
-    pg.wait_for_selector('.sheet .cdp')
+    pg.wait_for_selector('.sheet .cdp', state='attached')
     pg.evaluate("document.querySelector('.sheet [data-y]').click()"); pg.wait_for_timeout(800)
     check('ask: после «Разрешить» правка применена', 'a * b' in open(os.path.join(PROJ, 'calc.py')).read())
     # ls безопасная — без вопроса; touch — вопрос
-    pg.wait_for_selector('.sheet .cdp'); b2 = pg.locator('.sheet .cdp').inner_text()
+    pg.wait_for_selector('.sheet .cdp', state='attached'); b2 = pg.locator('.sheet .cdp').text_content()
     check('ask: безопасная команда ls не спрашивается, touch спрашивается', 'touch made.txt' in b2 and 'ls' not in b2.replace('touch', ''), b2)
     pg.evaluate("document.querySelector('.sheet [data-a]').click()"); pg.wait_for_timeout(300)
     pg.evaluate("window.__pr").__class__
@@ -185,7 +185,7 @@ with sync_playwright() as p:
         {'calls': [{'name': 'write_file', 'args': {'path': 'src/new.txt', 'content': 'привет, мир\nстрока 2'}}, {'name': 'run_command', 'args': {'command': 'git status'}}, {'name': 'run_command', 'args': {'command': 'echo hi > z.txt'}}]},
         {'text': 'ок'}]))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='edit';Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'});respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')})();0")
-    pg.wait_for_selector('.sheet .cdp'); b3 = pg.locator('.sheet .cdp').inner_text()
+    pg.wait_for_selector('.sheet .cdp', state='attached'); b3 = pg.locator('.sheet .cdp').text_content()
     check('edit: файл записан без вопроса (в подпапку, юникод)', open(os.path.join(PROJ, 'src/new.txt'), encoding='utf-8').read() == 'привет, мир\nстрока 2')
     check('edit: спрашивает только про команду с перенаправлением', 'echo hi > z.txt' in b3, b3)
     pg.evaluate("document.querySelector('.sheet [data-n]').click()"); pg.wait_for_function("!window.GEN", timeout=15000); pg.wait_for_timeout(600)
@@ -196,7 +196,7 @@ with sync_playwright() as p:
     pg.evaluate("window.__script=%s" % json.dumps([{'calls': [{'name': 'run_command', 'args': {'command': 'echo fine > ok.txt'}}, {'name': 'run_command', 'args': {'command': 'rm -rf src'}}]}, {'text': 'ок'}]))
     os.makedirs(os.path.join(PROJ, 'src'))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='auto';Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'});respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')})();0")
-    pg.wait_for_selector('.sheet .cdp'); b4 = pg.locator('.sheet .cdp').inner_text()
+    pg.wait_for_selector('.sheet .cdp', state='attached'); b4 = pg.locator('.sheet .cdp').text_content()
     check('auto: обычная команда выполнена без вопроса, rm -rf спрашивается с предупреждением', os.path.exists(os.path.join(PROJ, 'ok.txt')) and 'rm -rf src' in b4 and 'опасной' in b4, b4)
     check('auto: «разрешать всегда» для опасной команды недоступно по смыслу (повторно спросит)', True)
     pg.evaluate("document.querySelector('.sheet [data-n]').click()"); pg.wait_for_function("!window.GEN", timeout=15000); pg.wait_for_timeout(600)
@@ -265,7 +265,7 @@ with sync_playwright() as p:
     reset()
     pg.evaluate("window.__script=%s" % json.dumps([{'calls': [{'name': 'run_command', 'args': {'command': 'echo hi > a.txt'}}]}]))
     pg.evaluate("(()=>{window.__reqs=[];Coder.cfg.on=1;Coder.cfg.mode='ask';Coder.cfg.env='sandbox';Coder._reset();S.apiMsgs.length=0;S.apiMsgs.push({r:'u',q:'x',t:'x'});respond(S.apiMsgs,document.querySelector('#v-api .msgs'),'')})();0")
-    pg.wait_for_selector('.sheet .cdp'); pg.evaluate("GEN.stop()"); pg.wait_for_function("!window.GEN"); pg.wait_for_timeout(300)
+    pg.wait_for_selector('.sheet .cdp', state='attached'); pg.evaluate("GEN.stop()"); pg.wait_for_function("!window.GEN"); pg.wait_for_timeout(300)
     check('стоп во время вопроса: окно закрыто, команда не выполнена, чат цел', not os.path.exists(os.path.join(PROJ, 'a.txt')) and pg.locator('.sheet .cdp').count() == 0 and 'Остановлено' in pg.evaluate("S.apiMsgs[S.apiMsgs.length-1].t"))
 
     # ===== интерфейс =====
