@@ -157,7 +157,7 @@
 | `features/chats/chats.js` | 242 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
 | `features/cmds/cmds.js` | 16 | БЫСТРЫЕ КОМАНДЫ «/» ДЛЯ ПРИЛОЖЕНИЯ ===== /new: новый чат · /agent: включить или выключить агента-программиста · /agent-set: настройки агента · /marks: закладки · /backup: |
 | `features/coder/coder.css` | 39 |  |
-| `features/coder/coder.js` | 708 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
+| `features/coder/coder.js` | 756 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
 | `features/coder/webtools.js` | 62 | ВЕБ-ИНСТРУМЕНТЫ АГЕНТА (Web) ===== Web.http(opts) — HTTP-запрос через нативный мост (Kotlin: Bridge.httpReq, правила в HttpRules.kt). |
 | `features/cost/cost.css` | 10 |  |
 | `features/cost/cost.js` | 94 | СЧЁТЧИК ТОКЕНОВ И РАСХОДОВ ===== Под каждым ответом ИИ: сколько токенов ушло и примерная цена. |
@@ -235,7 +235,7 @@
 | `MainActivity.kt` | 255 | Оболочка: показывает интерфейс из assets/index.html. * Следующие шаги добавят сюда мост между кнопками интерфейса и нативным кодом. |
 | `attach/Attach.kt` | 408 | Выбор фото и файлов без файлового выбора WebView. |
 | `attach/ZipText.kt` | 290 | Лимиты чтения архива. |
-| `bridge/Bridge.kt` | 1078 | Мост между интерфейсом (JS) и нативным кодом. |
+| `bridge/Bridge.kt` | 1160 | Мост между интерфейсом (JS) и нативным кодом. |
 | `bridge/Guard.kt` | 22 | Защита моста. |
 | `bridge/HttpRules.kt` | 32 | Правила универсального сетевого метода httpReq (для инструмента агента web_fetch и MCP-клиента). |
 | `bridge/Texts.kt` | 42 | Чистые функции моста без Android и без сети: тексты ошибок и разбор адреса. |
@@ -254,8 +254,8 @@
 | `share/Inbox.kt` | 76 | Входящее «Поделиться» из других приложений: ACTION_SEND (текст, ссылка, текстовый файл) * и ACTION_PROCESS_TEXT (пункт «Kairema» в меню выделенного текста). |
 | `share/Share.kt` | 166 | Копирование, «Поделиться» (Telegram и другие приложения), сохранение в Загрузки и печать в PDF. |
 | `share/ShareFiles.kt` | 72 | Отдаёт другим приложениям файлы из временной папки cache/share (только чтение). |
-| `shot/Shot.kt` | 88 | Снимок HTML-страницы агента: открывает файл в скрытом WebView, ждёт отрисовку и отдаёт JPEG в base64. |
-| `shot/ShotRules.kt` | 44 | Правила снимков страниц без Android: размеры, путь к HTML внутри песочницы и адреса, которые страница снимка может открыть. |
+| `shot/Shot.kt` | 131 | Снимок HTML-страницы агента: открывает файл в скрытом WebView, ждёт отрисовку и отдаёт JPEG в base64. |
+| `shot/ShotRules.kt` | 116 | Правила снимков страниц без Android: размеры, путь к HTML внутри песочницы и адреса, которые страница снимка может открыть. |
 | `system/SystemBridge.kt` | 226 | Системные панели, клавиатура и тема телефона. |
 | `terminal/Shell.kt` | 172 | Настоящая оболочка Android (/system/bin/sh) для терминала. |
 | `terminal/TermuxResultReceiver.kt` | 14 | Принимает результат команды от Termux и передаёт его в TermuxRunner. |
@@ -266,7 +266,7 @@
 ### Мосты (`@JavascriptInterface`): как JS вызывает Kotlin
 
 - `attach/Attach.kt`: `attachPick`, `pdfPages`
-- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
+- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
 - `data/DbBridge.kt`: `loadAll`, `count`, `put`, `remove`, `clear`, `saveFile`, `loadFile`
 - `search/SearchBridge.kt`: `mode`, `sigs`, `put`, `remove`, `clear`, `find`
 - `system/SystemBridge.kt`: `dark`, `bars`

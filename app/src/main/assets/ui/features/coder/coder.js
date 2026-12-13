@@ -53,7 +53,7 @@ const Coder=(()=>{
   {name:'task',description:'Запускает подагента с чистым контекстом: он сам читает файлы, ищет по проекту и открывает веб-страницы (только чтение, ничего не правит и не запускает) и возвращает краткий отчёт. Используй для исследования большого кода, поиска нужных мест и чтения документации, чтобы не засорять основной контекст. В prompt опиши задачу полностью: подагент не видит этот разговор. Несколько вызовов task в одном ответе выполняются параллельно.',parameters:P({description:{type:'string',description:'короткое название, 3–6 слов'},prompt:{type:'string',description:'полное задание и что именно вернуть в отчёте'}},['description','prompt'])},
   {name:'skill',description:'Загружает инструкцию навыка по имени (список навыков есть в системном запросе). Выполни её задание.',parameters:P({name:{type:'string'}},['name'])},
   {name:'read_image',description:'Показывает тебе изображение из папки проекта (png, jpg, webp, gif, до 400 КБ), например скриншот ошибки. Если модель видит картинки, изображение придёт следующим сообщением. Если не видит, вернётся описание, которое составит другая модель: повторно вызывать не нужно.',parameters:P({path:{type:'string'}},['path'])},
-  {name:'screenshot',description:'Делает снимок HTML-страницы или игры из папки проекта, так как её увидит человек на телефоне (ширина 360, высота 640 по умолчанию). Страница открывается изолированно: без сети, без моста к приложению и без файлов вне песочницы. Картинка уходит в чат пользователю и тебе, если твоя модель видит изображения. Используй, чтобы проверить свою работу после правок страницы, игры или интерфейса, и когда пользователь просит показать, как это выглядит. Работает только с HTML-файлами.',parameters:P({path:{type:'string'},width:{type:'number'},height:{type:'number'},wait_ms:{type:'number'}},['path'])},
+  {name:'screenshot',description:'Делает снимок HTML-страницы или игры из папки проекта, так как её увидит человек на телефоне (ширина 360, высота 640 по умолчанию). Страница открывается изолированно: без сети, без моста к приложению и без файлов вне папки агента. В Termux файл сначала читается через Termux (до 200 КБ, весь код в одном HTML). Картинка уходит в чат пользователю и тебе, если твоя модель видит изображения. Используй, чтобы проверить свою работу после правок страницы, игры или интерфейса, и когда пользователь просит показать, как это выглядит. Работает только с HTML-файлами. Чтобы поиграть, передай steps — список шагов по порядку: {"tap":[x,y]} (нажатие в точке экрана, по умолчанию 360×640), {"key":"ArrowLeft"} (клавиша), {"wait":500} (пауза, мс), "shot" (кадр). Кадр приходит после каждого "shot"; если его нет, будет один кадр в конце. Не больше 30 шагов и 6 кадров. В Termux берётся один HTML со всеми локальными скриптами и стилями (до 12 файлов, всего до 200 КБ); картинки и звуки по путям не подгружаются.',parameters:P({path:{type:'string'},width:{type:'number'},height:{type:'number'},wait_ms:{type:'number'},steps:{type:'array'}},['path'])},
   {name:'update_plan',description:'Ведёт список задач для пользователя. Для работы из 3 и более шагов сначала составь план и обновляй статусы по ходу (pending, doing, done). Каждый вызов передаёт список целиком.',parameters:P({items:{type:'array',items:{type:'object',properties:{text:{type:'string'},status:{type:'string',enum:['pending','doing','done']}},required:['text','status']}}},['items'])},
   {name:'run_command',description:'Выполняет команду оболочки в папке проекта (каждый вызов в новой оболочке, cd не сохраняется; делай «cd sub && …»). Только неинтерактивные команды, которые завершаются. Возвращает вывод и код выхода.',parameters:P({command:{type:'string'},timeout:{type:'integer',description:'секунд, по умолчанию 120, максимум 600'}},['command'])}];
  const ext=[];
@@ -284,7 +284,40 @@ async function zipToTermux(zf,say){
  }
 
  const CONT_NOTE='\n\n[ПРОДОЛЖЕНИЕ] Предыдущий ход пользователь остановил на точке сохранения (журнал его шагов есть в истории). Если пользователь просит продолжить, продолжай с той же точки: не повторяй выполненные шаги, не начинай заново, сначала проверь текущее состояние файлов. Если просит другое, делай другое.';
- const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nЕсли сделал или поменял страницу, игру или интерфейс (HTML), вызови screenshot и посмотри результат; если пользователь просит показать, как это выглядит, тоже вызови screenshot. Команды не пиши блоками кода и не предлагай пользователю запускать их вручную: выполняй через run_command, он покажет запрос разрешения. Между вызовами инструментов почти не пиши: не пересказывай, что делаешь, и не описывай каждый вывод. Если меняешь этап, хватит одной фразы до 12 слов. Если действие запрещено правилами проекта (например, git push), не повторяй команду в тексте: одной строкой скажи, что это нужно сделать вручную, и не проси пользователя присылать команды обратно. \nКогда закончишь, напиши коротко, не больше 5 строк: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.'+(zipTx?' Это копия архива в Termux: путь «kairema-work/…» из сообщения об архиве означает эту папку.':'');
+ /* Текст ↔ base64 для передачи страницы в приложение (UTF-8). */
+const b64ToText=b=>{const bin=atob(b||'');const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(u)};
+const textToB64=s=>{const u=new TextEncoder().encode(s);let bin='';for(let i=0;i<u.length;i+=8192)bin+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(bin)};
+/* Страница из Termux (лимит 200 КБ): главный HTML и его локальные <script src> и <link rel=stylesheet> вшиваются в один документ.
+   Картинки и звуки, на которые страница ссылается по путям, не подгружаются. Ошибки уходят агенту текстом. */
+const termuxPageHtml=async(dir,p)=>{
+ const TMAX=200000,qq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
+ const base=p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';
+ const at=n=>'"$HOME"/'+qq(dir)+'/'+qq(n);
+ const r=await Term.exec('f='+at(p)+'; if [ ! -f "$f" ]; then echo NOFILE; elif [ "$(wc -c < "$f")" -gt '+TMAX+' ]; then echo BIG; else echo OK; base64 -w0 "$f"; fi',{backend:'termux',nodiff:1,timeout:60}).catch(e=>({code:-1,out:'',err:String(e&&e.message||e)}));
+ const o=String(r.out||'');
+ if(/^\s*NOFILE/.test(o))throw new Error('файл «'+p+'» не найден в папке Termux');
+ if(/^\s*BIG/.test(o))throw new Error('файл «'+p+'» больше '+Math.round(TMAX/1000)+' КБ: снимок из Termux его не возьмёт');
+ const main=b64ToText(o.replace(/^\s*OK\s*/,'').replace(/\s+/g,''));
+ if(!main)throw new Error('Termux не вернул файл: '+String(r.err||'нет ответа').slice(0,160));
+ const norm=u=>(base+u).replace(/^\.\//,'');
+ const local=u=>!/^(https?:|\/\/|data:|blob:|#)/i.test(u)&&!/\.\./.test(u)&&!/^\//.test(u);
+ const refs=[];
+ const scan=/<script\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>|<link\b[^>]*?\bhref=["']([^"']+)["'][^>]*>/gi;
+ let m;while((m=scan.exec(main))){const u=m[1]||(/stylesheet/i.test(m[0])?m[2]:'');if(u&&local(u)){const n=norm(u);if(!refs.includes(n))refs.push(n)}}
+ if(refs.length>12)throw new Error('в игре больше 12 локальных файлов: снимок из Termux их не соберёт');
+ const files={};
+ if(refs.length){
+  const cmd=refs.map((n,i)=>'if [ -f '+at(n)+' ]; then echo "@@F'+i+'"; if [ "$(wc -c < '+at(n)+')" -gt '+TMAX+' ]; then echo BIG; else base64 -w0 '+at(n)+'; echo; fi; fi').join('; ');
+  const r2=await Term.exec(cmd,{backend:'termux',nodiff:1,timeout:60}).catch(()=>({out:''}));
+  const parts=String(r2.out||'').split(/@@F(\d+)\s*\n/);
+  for(let i=1;i+1<parts.length;i+=2){const nm=refs[+parts[i]],body=parts[i+1].trim();if(/^BIG/.test(body))throw new Error('файл «'+nm+'» больше 200 КБ: снимок из Termux его не возьмёт');files[nm]=b64ToText(body.replace(/\s+/g,''))}
+ }
+ let html=main.replace(/<script\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{if(!local(u))return all;const t=files[norm(u)];return t==null?all:'<script'+a+b+'>'+t.replace(/<\/script/gi,'<\\/script')+'</script>'});
+ html=html.replace(/<link\b[^>]*?\bhref=["']([^"']+)["'][^>]*>/gi,(all,u)=>{if(!/stylesheet/i.test(all)||!local(u))return all;const t=files[norm(u)];return t==null?all:'<style>'+t+'</style>'});
+ if(new TextEncoder().encode(html).length>TMAX)throw new Error('страница с файлами больше 200 КБ: снимок из Termux её не возьмёт');
+ return html;
+};
+const sysAgent=()=>'\n\n[РЕЖИМ АГЕНТА-ПРОГРАММИСТА]\nТы автономный агент в приложении Kairema на телефоне. Инструменты: list_dir, read_file, search, edit_file, apply_patch (несколько правок за один вызов), write_file, run_command, update_plan, web_fetch (читать веб-страницы и документацию), task (подагент: исследует код или документацию в отдельном контексте и возвращает краткий отчёт; для широких поисков бери его, чтобы не засорять свой контекст), skill (загрузить навык), read_image (посмотреть картинку из проекта)'+(ext.some(p=>{try{return p.defs().length}catch(e){return 0}})?', а также инструменты внешних MCP-серверов (имена mcp__сервер__инструмент)':'')+'. Если задача из трёх и более шагов, сначала составь план через update_plan и обновляй статусы. Работай циклом: изучи код → внеси минимальные правки → запусти проверку (тесты, сборку, линтер, если есть) → если ошибка, прочитай вывод, исправь, повтори, пока не заработает или не упрёшься в блокер.\nПравила: читай файл перед правкой; edit_file лучше write_file; не выдумывай содержимое файлов, которых не читал; пути относительные к папке проекта; каждая команда идёт в новой оболочке в папке проекта (cd не сохраняется); только неинтерактивные команды, которые завершаются; не читай огромные файлы целиком (диапазоны строк, search); не говори «готово», пока не проверил, а если проверить нельзя, скажи это прямо. Если действие отклонили, не обходи отказ другим способом, спроси пользователя.\nЕсли сделал или поменял страницу, игру или интерфейс (HTML), вызови screenshot и посмотри результат; если пользователь просит показать, как это выглядит, тоже вызови screenshot. Команды не пиши блоками кода и не предлагай пользователю запускать их вручную: выполняй через run_command, он покажет запрос разрешения. Между вызовами инструментов почти не пиши: не пересказывай, что делаешь, и не описывай каждый вывод. Если меняешь этап, хватит одной фразы до 12 слов. Если действие запрещено правилами проекта (например, git push), не повторяй команду в тексте: одной строкой скажи, что это нужно сделать вручную, и не проси пользователя присылать команды обратно. \nКогда закончишь, напиши коротко, не больше 5 строк: что изменено (файлы), что проверено и с каким результатом, что осталось. Отвечай на языке пользователя.\nСреда: '+(envC?(envC.be==='termux'?'Termux':'песочница приложения (Android sh, без git и python)')+'. '+envC.info:'неизвестна')+'. Папка проекта: '+cfg.dir+'. Режим подтверждений: '+MODES[cfg.mode][0]+'.'+(zipTx?' Это копия архива в Termux: путь «kairema-work/…» из сообщения об архиве означает эту папку.':'');
  /* ---- Выполнение инструментов ---- */
  const dec=b=>{const bin=atob(b.replace(/\s+/g,''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder().decode(u)};
  const enc=t=>{const u=new TextEncoder().encode(t);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
@@ -355,17 +388,32 @@ async function zipToTermux(zf,say){
    const p=rel(a.path);if(!p)throw new Error('путь вне папки проекта');
    if(!/\.html?$/i.test(p))throw new Error('снимок делается только для HTML-файла (.html)');
    if(typeof Native==='undefined'||!Native.on)throw new Error('снимок доступен только в приложении на телефоне');
-   if(cfg.env==='termux'||(envC&&envC.be==='termux'))throw new Error('снимок берёт папку агента из песочницы; в режиме Termux снимок недоступен');
    const dir=String(cfg.dir||'kairema-work').trim().replace(/^~\/?/,'').replace(/^\.\/?/,'')||'.';
    const w=Math.round(Number(a.width)||360),h=Math.round(Number(a.height)||640),wait=Math.round(Number(a.wait_ms)||800);
-   let raw='';await Native.run('shot',[dir,p,w,h,wait],t=>{raw+=t});
-   if(raw.length<100)throw new Error('снимок не получился');
-   lastShot='data:image/jpeg;base64,'+raw;
+   let stepStr='';
+   if(Array.isArray(a.steps)&&a.steps.length){
+    stepStr=a.steps.slice(0,30).map(s=>{
+     if(s==='shot')return 'shot';
+     if(s&&Array.isArray(s.tap)&&s.tap.length===2){const x=Math.round(+s.tap[0]),y=Math.round(+s.tap[1]);if(isFinite(x)&&isFinite(y))return 'tap:'+x+','+y}
+     if(s&&typeof s.key==='string'&&/^[A-Za-z0-9]{1,12}$/.test(s.key))return 'key:'+s.key;
+     if(s&&typeof s.wait==='number'&&isFinite(s.wait))return 'wait:'+Math.round(s.wait);
+     throw new Error('шаг игры не распознан: '+JSON.stringify(s).slice(0,80));
+    }).join(';');
+   }
+   let raw='';
+   if(cfg.env==='termux'||(envC&&envC.be==='termux')){
+    const b64=textToB64(await termuxPageHtml(dir,p));
+    await Native.run(stepStr?'shotInlinePlay':'shotInline',stepStr?[b64,w,h,wait,stepStr]:[b64,w,h,wait],t=>{raw+=t});
+   }else await Native.run(stepStr?'shotPlay':'shot',stepStr?[dir,p,w,h,wait,stepStr]:[dir,p,w,h,wait],t=>{raw+=t});
+   const frames=raw.split('\n').filter(x=>x.length>=100);
+   if(!frames.length)throw new Error('снимок не получился');
+   lastShot='data:image/jpeg;base64,'+frames[0];
+   const N=frames.length;
    const route=typeof Vision!=='undefined'?Vision.route(actProv()):'native';
    if(route==='none')return 'Снимок «'+p+'» сделан и показан пользователю, но твоя модель не видит изображения, и нет провайдера с зрением. Опиши по коду, что должно быть видно.';
-   if(route==='desc'){const desc=await Vision.describe({name:p,mime:'image/jpeg',data:raw},Vision.helper());return 'Снимок «'+p+'» (описание составила другая модель, возможны неточности):\n'+desc}
-   pendImg.push({path:p,mime:'image/jpeg',data:raw});
-   return 'Снимок «'+p+'» ('+w+'×'+h+') передан тебе следующим сообщением'}
+   if(route==='desc'){const parts=[];for(const f of frames)parts.push(await Vision.describe({name:p,mime:'image/jpeg',data:f},Vision.helper()));return 'Снимки «'+p+'» ('+N+' шт.; описание составила другая модель, возможны неточности):\n'+parts.map((d,i)=>'Кадр '+(i+1)+': '+d).join('\n')}
+   frames.forEach((f,i)=>pendImg.push({path:N>1?p+' (кадр '+(i+1)+')':p,mime:'image/jpeg',data:f}));
+   return 'Снимок «'+p+'» ('+w+'×'+h+(N>1?', кадров: '+N:'')+') передан тебе следующим сообщением'}
   if(n==='web_fetch'){if(!a.url)bad('url');return trunc(await Web.page(a),45000)}
   if(n==='write_file'){if(!a.path)bad('path');if(typeof a.content!=='string')bad('content');const p=rel(a.path);if(!p)throw new Error('путь вне папки проекта');
    await snap(p);await writeRaw(p,a.content);return 'записан '+p+' ('+a.content.length+' знаков, строк '+(a.content.split('\n').length)+')'}

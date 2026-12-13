@@ -2,6 +2,7 @@ package com.kairema.app.shot
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -73,5 +74,40 @@ class ShotRulesTest {
             assertFalse(ShotRules.allowedUrl("javascript:alert(1)", root))
             assertFalse(ShotRules.allowedUrl("file://" + root.path + "-evil/x", root))
         } finally { base.deleteRecursively() }
+    }
+
+    @Test fun inlineLimit() {
+        assertTrue(ShotRules.inlineOk(1))
+        assertTrue(ShotRules.inlineOk(ShotRules.INLINE_MAX))
+        assertFalse(ShotRules.inlineOk(0))
+        assertFalse(ShotRules.inlineOk(ShotRules.INLINE_MAX + 1))
+    }
+
+    @Test fun stepsParseValidLine() {
+        val ok = ShotSteps.parse("tap:120,300;key:Enter;wait:500;shot")
+        assertNotNull(ok)
+        assertEquals(4, ok!!.size)
+        assertEquals(ShotStep.Tap(120, 300), ok[0])
+        assertEquals(ShotStep.Key("Enter"), ok[1])
+        assertEquals(ShotStep.Wait(500), ok[2])
+        assertEquals(ShotStep.Frame, ok[3])
+    }
+
+    @Test fun stepsRejectBadInput() {
+        assertNull(ShotSteps.parse(""))
+        assertNull(ShotSteps.parse("tap:-1,5"))
+        assertNull(ShotSteps.parse("tap:5"))
+        assertNull(ShotSteps.parse("key:Enter;rm"))
+        assertNull(ShotSteps.parse("key:Ente r"))
+        assertNull(ShotSteps.parse("wait:4000"))
+        assertNull(ShotSteps.parse("js:alert(1)"))
+        assertNull(ShotSteps.parse("shot;shot;shot;shot;shot;shot;shot"))
+        assertNull(ShotSteps.parse((1..31).joinToString(";") { "wait:1" }))
+        assertNull(ShotSteps.parse("wait:3000;wait:3000;wait:3000;wait:3000;wait:3000;wait:3000"))
+    }
+
+    @Test fun keyScriptUsesOnlyCheckedName() {
+        assertTrue(ShotSteps.keyScript("ArrowLeft").contains("'ArrowLeft'"))
+        assertTrue(ShotSteps.keyScript("Space").contains("' '"))
     }
 }

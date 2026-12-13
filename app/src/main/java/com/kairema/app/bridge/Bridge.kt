@@ -16,6 +16,7 @@ import com.kairema.app.update.Updater
 import com.kairema.app.github.GithubApi
 import com.kairema.app.shot.Shot
 import com.kairema.app.shot.ShotRules
+import com.kairema.app.shot.ShotSteps
 import java.io.File
 import com.kairema.app.share.ShareFiles
 import okhttp3.Call
@@ -327,12 +328,93 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             return
         }
         Shot.capture(ctx, root, file, ShotRules.clampW(width), ShotRules.clampH(height), ShotRules.clampWait(waitMs)) { b64, err ->
-            if (b64 != null) {
-                push(reqId, b64)
+            finishShot(reqId, b64, err)
+        }
+    }
+
+    /** Страница, которую агент прислал из Termux (base64): кладём во временный файл. Ответ null: причина уже отправлена. */
+    private fun writeInline(reqId: String, html64: String): File? {
+        val bytes = try { android.util.Base64.decode(html64, android.util.Base64.DEFAULT) } catch (e: IllegalArgumentException) { null }
+        if (bytes == null || !ShotRules.inlineOk(bytes.size)) {
+            done(reqId, "файл из Termux не читается или больше ${ShotRules.INLINE_MAX / 1000} КБ")
+            return null
+        }
+        val root = File(ctx.cacheDir, "shot-inline")
+        val file = File(root, "s" + System.nanoTime() + ".html")
+        try {
+            root.mkdirs()
+            file.writeBytes(bytes)
+        } catch (e: java.io.IOException) {
+            done(reqId, "не удалось сохранить страницу для снимка")
+            return null
+        }
+        return file
+    }
+
+    @JavascriptInterface
+    fun shotInline(t: String, reqId: String, html64: String, width: Int, height: Int, waitMs: Int) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        val file = writeInline(reqId, html64) ?: return
+        Shot.capture(ctx, file.parentFile!!, file, ShotRules.clampW(width), ShotRules.clampH(height), ShotRules.clampWait(waitMs)) { b64, err ->
+            file.delete()
+            finishShot(reqId, b64, err)
+        }
+    }
+
+    /** Игра в папке агента: шаги (tap:x,y; key:Имя; wait:мс; shot). Ответ: кадры JPEG base64, по одному в строке. */
+    @JavascriptInterface
+    fun shotPlay(t: String, reqId: String, dir: String, path: String, width: Int, height: Int, waitMs: Int, steps: String) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        val root = File(ctx.filesDir, "work")
+        val file = ShotRules.safeFile(root, dir, path)
+        if (file == null) {
+            done(reqId, "файл не найден в папке агента или это не HTML")
+            return
+        }
+        playSteps(reqId, root, file, width, height, waitMs, steps) {}
+    }
+
+    /** Игра из Termux: та же страница, что и в shotInline, но с шагами. */
+    @JavascriptInterface
+    fun shotInlinePlay(t: String, reqId: String, html64: String, width: Int, height: Int, waitMs: Int, steps: String) {
+        if (!Guard.ok(t)) {
+            done(reqId, "отказано: запрос не из приложения")
+            return
+        }
+        val file = writeInline(reqId, html64) ?: return
+        playSteps(reqId, file.parentFile!!, file, width, height, waitMs, steps) { file.delete() }
+    }
+
+    private fun playSteps(reqId: String, root: File, file: File, width: Int, height: Int, waitMs: Int, steps: String, after: () -> Unit) {
+        val list = ShotSteps.parse(steps)
+        if (list == null) {
+            done(reqId, "шаги игры записаны неверно: нужны tap:x,y; key:Имя; wait:мс; shot; не больше 30 шагов, 6 кадров, пауза 15 с")
+            after()
+            return
+        }
+        Shot.play(ctx, root, file, ShotRules.clampW(width), ShotRules.clampH(height), ShotRules.clampWait(waitMs), list) { frames, err ->
+            after()
+            if (frames != null && frames.isNotEmpty()) {
+                push(reqId, frames.joinToString("\n"))
                 done(reqId, null)
             } else {
-                done(reqId, err ?: "снимок не получился")
+                done(reqId, err ?: "кадров не получилось")
             }
+        }
+    }
+
+    private fun finishShot(reqId: String, b64: String?, err: String?) {
+        if (b64 != null) {
+            push(reqId, b64)
+            done(reqId, null)
+        } else {
+            done(reqId, err ?: "снимок не получился")
         }
     }
 
