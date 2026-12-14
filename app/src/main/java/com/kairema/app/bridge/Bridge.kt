@@ -1,5 +1,6 @@
 package com.kairema.app.bridge
 
+import com.kairema.app.host.WebHost
 import android.content.Context
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -126,7 +127,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
     /** Поворот экрана: приложение всегда вертикальное, горизонтально только предпросмотр игры (mode = "landscape"). */
     @JavascriptInterface
     fun setOrientation(mode: String) {
-        val a = ctx as? android.app.Activity ?: return
+        val a = WebHost.activity ?: return
         a.runOnUiThread {
             a.requestedOrientation = if (mode == "landscape")
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

@@ -580,7 +580,7 @@ let thinkTo=null;
  /* ---- Основной цикл ---- */
  async function respond(msgs,box,tag){
   const p=actProv(),anth=/anthropic\.com/.test(p.url);
-  if(typeof Vision!=='undefined')await Vision.prepare(msgs,p);
+  if(typeof Vision!=='undefined'&&(await Vision.prepare(msgs,p))===false){window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();return}
   const m={r:'a',t:'',ag:[]};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
   const redraw=()=>{cardsFor(d,m);scl(box)};
   const add=s=>{m.ag.push(s);redraw();Hooks.run('chat:progress',m);return s};

@@ -1,5 +1,6 @@
 package com.kairema.app.service
 
+import com.kairema.app.host.WebHost
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -78,6 +79,10 @@ class KeepAliveService : Service() {
         private const val GRACE_MS = 90_000L
         private var active = 0
         private var running = false
+
+        /** Задача идёт (или служба ещё работает): окно WebView не уничтожаем. Считаем и счётчик задач: служба могла не запуститься в фоне. */
+        @Synchronized
+        fun busy(): Boolean = active > 0 || running
         private val handler = Handler(Looper.getMainLooper())
         private var stopper: Runnable? = null
 
@@ -110,6 +115,8 @@ class KeepAliveService : Service() {
                         app.stopService(Intent(app, KeepAliveService::class.java))
                         running = false
                     }
+                    // Задача кончилась: окно уничтожаем, если на экране его уже нет
+                    WebHost.releaseIfIdle()
                 }
             }
             stopper = r

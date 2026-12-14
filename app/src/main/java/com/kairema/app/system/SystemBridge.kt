@@ -29,10 +29,11 @@ import android.widget.FrameLayout
  * В JS доступен как KairemaSysBridge.
  */
 class SystemBridge(
-    private val act: Activity,
-    private val web: WebView,
-    private val root: FrameLayout
+    private val web: WebView
 ) {
+    private lateinit var act: Activity // экран, к которому привязаны панели (меняется при каждом открытии экрана)
+    private lateinit var root: FrameLayout
+    private var bound = false // есть ли сейчас экран: без экрана вызовы из интерфейса ничего не трогают
 
     private var padTop = 0 // статус-бар и вырез, px
     private var padL = 0 // боковые панели и вырез в горизонтальном положении, px
@@ -45,6 +46,19 @@ class SystemBridge(
     private var anim: ValueAnimator? = null // собственная плавная анимация для Android 8-10
     private val navH: Int // высота нижней панели интерфейса (64dp), px: клавиатура её накрывает, а не поднимает
         get() = Math.round(64f * web.resources.displayMetrics.density)
+
+    /** Экран открыт: привязываем панели к нему и настраиваем окно. */
+    fun bind(a: Activity, r: FrameLayout) {
+        act = a
+        root = r
+        bound = true
+        setup()
+    }
+
+    /** Экран закрыт: вызовы панелей пропускаются, пока экран не откроют снова. */
+    fun unbind() {
+        bound = false
+    }
 
     /** Включить режим «на весь экран» и подписаться на размеры панелей. */
     @Suppress("DEPRECATION")
@@ -201,6 +215,7 @@ class SystemBridge(
     /** Цвет фона и значки статус-бара: светлые на тёмном фоне, тёмные на светлом. */
     @JavascriptInterface
     fun bars(darkTheme: Boolean) {
+        if (!bound) return
         act.runOnUiThread {
             val bg = Color.parseColor(if (darkTheme) "#0B0B0C" else "#FAFAFA")
             web.setBackgroundColor(bg)

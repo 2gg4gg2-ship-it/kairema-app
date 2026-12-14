@@ -1,5 +1,6 @@
 package com.kairema.app.share
 
+import com.kairema.app.host.WebHost
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -124,7 +125,7 @@ class Share(private val ctx: Context) {
 
     /** PDF: открываем системный диалог печати, в нём «Сохранить как PDF». Скрипты на странице выключены. */
     fun print(title: String, html: String) {
-        val act = ctx as? Activity ?: return
+        val act = WebHost.activity ?: return
         act.runOnUiThread {
             try {
                 val wv = WebView(act)

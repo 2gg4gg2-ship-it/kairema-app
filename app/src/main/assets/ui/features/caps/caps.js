@@ -63,6 +63,8 @@ const Caps=(()=>{
   if(TEXTONLY.test(p.model))return false;
   return null};
  api.native=api.think;
+ /* Зрячие модели, которые провайдер сам сообщил в списке моделей (пусто, если список ещё не загружали) */
+ api.visList=p=>{const r=rec(p);return r&&r.vis?r.vis.slice():[]};
  /* Список моделей провайдера устарел или ещё не загружался: тихо обновляем данные о возможностях (OpenRouter отдаёт их в списке). */
  api.refresh=async()=>{
   try{

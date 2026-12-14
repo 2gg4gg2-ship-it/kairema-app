@@ -26,7 +26,7 @@ const zipAgent=msgs=>(msgs||[]).some(m=>m&&m.r==='u'&&(m.parts||[]).some(p=>p&&p
 async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()||zipAgent(msgs)))return Coder.respond(msgs,box,tag);const m={r:'a',t:''};msgs.push(m);const d=msgEl(m,1);box.append(d);const bd=$('.bd',d);bd.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';scr(box);
  const pv=actProv();
  if(Native.on&&pv){
-  if(typeof Vision!=='undefined')await Vision.prepare(msgs,pv);
+  if(typeof Vision!=='undefined'&&(await Vision.prepare(msgs,pv))===false){const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();return}
   const anth=/anthropic\.com/.test(pv.url),last=[...msgs].reverse().find(x=>x.r==='u');
   let src=[],serr='',qs=[];
   let nat=false;const mw=typeof Tools!=='undefined'&&Tools.mwebOn();

@@ -1,5 +1,7 @@
 package com.kairema.app.attach
 
+import com.kairema.app.host.WebHost
+import android.content.Context
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
@@ -33,7 +35,7 @@ import java.util.concurrent.Executors
  * Каждый кусок: JSON {n:имя, m:тип, k:ключ, i:номер, c:сколько_кусков, d:base64} или {n:имя, err:причина}.
  * Методы моста первым аргументом требуют токен приложения (Guard).
  */
-class Attach(private val act: Activity, private val web: WebView) {
+class Attach(private val app: Context, private val web: WebView) {
 
     private val pool = Executors.newSingleThreadExecutor()
     private var pendingId: String? = null
@@ -46,7 +48,12 @@ class Attach(private val act: Activity, private val web: WebView) {
             finish(reqId, "отказано: запрос не из приложения")
             return
         }
-        act.runOnUiThread {
+        val a = WebHost.activity
+        if (a == null) {
+            finish(reqId, "приложение свёрнуто: выбор файлов недоступен")
+            return
+        }
+        a.runOnUiThread {
             try {
                 pendingId?.let { finish(it, null) }
                 pendingId = reqId
@@ -54,7 +61,7 @@ class Attach(private val act: Activity, private val web: WebView) {
                 i.addCategory(Intent.CATEGORY_OPENABLE)
                 i.type = if (kind == "image") "image/*" else "*/*"
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                act.startActivityForResult(i, REQ)
+                a.startActivityForResult(i, REQ)
             } catch (e: Exception) {
                 pendingId = null
                 finish(reqId, "не удалось открыть выбор файлов")
@@ -93,7 +100,7 @@ class Attach(private val act: Activity, private val web: WebView) {
     private fun nameOf(u: Uri): String {
         var n = "file"
         try {
-            act.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            app.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
                     val k = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (k >= 0) c.getString(k)?.let { n = it }
@@ -107,7 +114,7 @@ class Attach(private val act: Activity, private val web: WebView) {
     private fun sizeOf(u: Uri): Long {
         var s = -1L
         try {
-            act.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            app.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
                     val k = c.getColumnIndex(OpenableColumns.SIZE)
                     if (k >= 0 && !c.isNull(k)) s = c.getLong(k)
@@ -120,7 +127,7 @@ class Attach(private val act: Activity, private val web: WebView) {
 
     private fun one(id: String, u: Uri) {
         val name = nameOf(u)
-        val mime = act.contentResolver.getType(u) ?: ""
+        val mime = app.contentResolver.getType(u) ?: ""
         val isImg = mime.startsWith("image/") || IMG_EXT.containsMatchIn(name)
         if (isImg) {
             val jpg = decodeImage(u)
@@ -167,7 +174,7 @@ class Attach(private val act: Activity, private val web: WebView) {
      * Служебные папки (node_modules, .git, build…) не распаковываются, поэтому большой проект проходит без обрезки zip.
      */
     private fun zipToWorkspace(id: String, name: String, u: Uri) {
-        val tmp = File(act.cacheDir, "zip-" + System.nanoTime() + ".zip")
+        val tmp = File(app.cacheDir, "zip-" + System.nanoTime() + ".zip")
         try {
             val size = copyLimitedToFile(u, tmp, ZipLimits().maxZipBytes)
             if (size < 0) {
@@ -193,7 +200,7 @@ class Attach(private val act: Activity, private val web: WebView) {
 
     /** Копия содержимого в файл, но не больше cap байт; -1, если больше. */
     private fun copyLimitedToFile(u: Uri, dst: File, cap: Long): Long {
-        val ins = act.contentResolver.openInputStream(u) ?: return -1L
+        val ins = app.contentResolver.openInputStream(u) ?: return -1L
         return ins.use { src ->
             FileOutputStream(dst).use { out ->
                 val buf = ByteArray(64 * 1024)
@@ -222,7 +229,7 @@ class Attach(private val act: Activity, private val web: WebView) {
 
     /** Распаковать архив (файл) в папку агента: filesDir/work/kairema-work/имя. Возвращает путь (от HOME агента), папку и итоги; null при ошибке. */
     private fun unpackToWorkspace(name: String, zip: File): Triple<String, File, ZipText.UnpackResult>? = try {
-        val root = File(act.filesDir, "work/kairema-work")
+        val root = File(app.filesDir, "work/kairema-work")
         val base = ZipText.folderName(name)
         var dir = File(root, base)
         if (dir.exists()) dir = File(root, base + "-" + (System.currentTimeMillis() % 100000))
@@ -233,7 +240,7 @@ class Attach(private val act: Activity, private val web: WebView) {
     }
 
     private fun readLimited(u: Uri, cap: Long): ByteArray? {
-        act.contentResolver.openInputStream(u)?.use { ins ->
+        app.contentResolver.openInputStream(u)?.use { ins ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(64 * 1024)
             var total = 0L
@@ -251,7 +258,7 @@ class Attach(private val act: Activity, private val web: WebView) {
 
     /** Фото: уменьшить до 1568 px, повернуть по EXIF, залить белым фоном (у PNG прозрачность), сжать в JPEG. */
     private fun decodeImage(u: Uri): ByteArray? {
-        val cr = act.contentResolver
+        val cr = app.contentResolver
         val bounds = BitmapFactory.Options()
         bounds.inJustDecodeBounds = true
         cr.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -367,7 +374,7 @@ class Attach(private val act: Activity, private val web: WebView) {
     }
 
     private fun cacheDirPdf(): File {
-        val d = File(act.cacheDir, "attach")
+        val d = File(app.cacheDir, "attach")
         if (!d.exists()) d.mkdirs()
         return d
     }
