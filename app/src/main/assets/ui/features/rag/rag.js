@@ -99,7 +99,7 @@ const Rag=(()=>{
   Hooks.on('chat:rendered',()=>api.preload(typeof S!=='undefined'?S.apiMsgs:[]));
   Hooks.on('settings:rendered',v=>{
    const ab=$('[data-go="about"]',v);if(!ab||$('[data-rag]',v))return;
-   const r=el('<button class="sr" data-rag><span class="si c">'+ic('tpl')+'</span><span class="m"><b></b><small></small></span><span class="sw"></span></button>');
+   const r=el('<button class="sr sx-r" data-rag><span class="si">'+ic('tpl')+'</span><span class="m"><b></b><small></small></span><span class="sw"></span></button>');
    $('b',r).textContent=L('Поиск по большим файлам');
    $('small',r).textContent=L('Большие файлы режутся на части, в запрос идут только подходящие. Экономит токены');
    const sw=$('.sw',r),d=()=>sw.classList.toggle('on',on());d();
@@ -107,7 +107,7 @@ const Rag=(()=>{
    ab.insertAdjacentElement('beforebegin',r);
    api.stats().then(s=>{
     if(!s.n||$('[data-ragc]',v))return;
-    const c=el('<button class="sr" data-ragc><span class="si c">'+ic('trash')+'</span><span class="m"><b></b><small></small></span></button>');
+    const c=el('<button class="sr sx-r" data-ragc><span class="si">'+ic('trash')+'</span><span class="m"><b></b><small></small></span></button>');
     $('b',c).textContent=L('Сохранённые большие файлы');$('small',c).textContent=L('Файлов')+': '+s.n+' · ≈ '+MB(s.chars)+' MB · '+L('Очистить');
     c.onclick=()=>ask(L('Удалить сохранённые большие файлы?'),L('Чаты останутся, но модель больше не увидит эти файлы.'),L('Удалить'),async()=>{await api.clear();c.remove();toast(L('Готово'))});
     r.insertAdjacentElement('afterend',c)})})}

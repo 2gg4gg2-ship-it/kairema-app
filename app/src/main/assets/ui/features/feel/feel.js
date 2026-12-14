@@ -62,7 +62,8 @@ const Feel=(()=>{
    else api.tick();return}
   const sr=t.closest('.sr,.set,[data-t]');
   if(sr&&sr.querySelector('.sw')){api.tick();return}
-  if(t.closest('.segc button,.seg button'))api.tick()},true);
+  /* 0.66.0 (этап 5): переключатели агента и веб-поиска тоже дают лёгкий тик */
+  if(t.closest('.segc button,.seg button,.cdt,.cr .gl'))api.tick()},true);
  /* Конец ответа и ошибка */
  if(typeof Hooks!=='undefined')Hooks.on('chat:answer',()=>api.done());
  if(typeof Log!=='undefined'&&Log.add){const o=Log.add;Log.add=function(s){try{if(s==='chat')api.error()}catch(e){}return o.apply(this,arguments)}}

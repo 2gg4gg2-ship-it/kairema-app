@@ -94,7 +94,8 @@ const SetLayout=(()=>{
   /* убрать опустевшие старые группы и заголовки, чужие блоки оставить после */
   [...box.children].forEach(c=>{
    if(c.matches('.sh')||((c.matches('.grp')||c.matches('.stl')||c.matches('.bento'))&&!c.querySelector('.sr,.pill,.card')))c.remove()});
-  extra.forEach(e=>{if(!e.isConnected)return});
+  /* повторные строки с тем же ключом (модуль вставил свою строку дважды) не показываем: остаётся первая */
+  extra.forEach(e=>e.remove());
   box.prepend(root)}
  return{apply}})();
 i18nAdd({"Отдых":"Break","ИИ и подключения":"AI and connections","Основное":"Main","Провайдеры ИИ":"AI providers","Провайдер поиска":"Search provider","Название, API URL и ключ":"Name, API URL and key","Подключение поиска в интернете":"Web search connection","Подключено: ":"Connected: ","Агент и терминал":"Agent and terminal","Чат и вид":"Chat and appearance","Данные":"Data","Дополнительно":"Advanced","Помощь":"Help","Прочее":"Other","Сервисы":"Services","Поиск":"Search","Включён":"On","Выключен":"Off","Активно: ":"Active: "});

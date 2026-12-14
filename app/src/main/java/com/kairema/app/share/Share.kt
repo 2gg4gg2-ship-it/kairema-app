@@ -26,11 +26,16 @@ class Share(private val ctx: Context) {
     // Держим страницу для печати, пока идёт диалог печати, иначе её соберёт сборщик мусора.
     private var printView: WebView? = null
 
-    /** Копия текста в буфер обмена Android. */
+    /**
+     * Копия текста в буфер обмена Android. Буфер передаёт данные через Binder, и очень длинный текст
+     * может записаться не целиком. Поэтому после записи читаем его обратно и сверяем длину:
+     * если не сошлось, возвращаем false, и интерфейс сохраняет текст файлом, а не вставляет обрезок.
+     */
     fun copy(text: String): Boolean = try {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Kairema", text))
-        true
+        val back = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.length ?: -1
+        back == text.length
     } catch (_: Exception) {
         false
     }

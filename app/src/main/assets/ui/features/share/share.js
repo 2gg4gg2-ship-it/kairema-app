@@ -19,13 +19,18 @@ const Sx={
  async copy(t){
   t=String(t);
   const b=Sx.bridge('copyText');
-  if(b){try{if(b.copyText(t))return}catch(e){}}
+  if(b){let ok=false;try{ok=!!b.copyText(t)}catch(e){}
+   if(ok)return;
+   /* Буфер Android не принял длинный текст целиком: браузерный буфер дал бы обрезок, поэтому не пробуем */
+   if(t.length>20000){const e=new Error('big');e.big=1;throw e}}
   if(navigator.clipboard){try{await navigator.clipboard.writeText(t);return}catch(e){}}
   const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0;top:0';
   document.body.append(ta);ta.select();let ok=false;
   try{ok=document.execCommand('copy')}catch(e){}
   ta.remove();if(!ok)throw new Error('copy')},
- async copyToast(t,msg){try{await Sx.copy(t);toast(msg||'Скопировано')}catch(e){toast('Не удалось скопировать')}},
+ async copyToast(t,msg){try{await Sx.copy(t);toast(msg||'Скопировано')}catch(e){
+   if(e&&e.big){Sx.save(Sx.fname('Ответ','.md'),'text/markdown',String(t));toast('Текст слишком большой для буфера: сохранён файлом в «Загрузки»');return}
+   toast('Не удалось скопировать')}},
  text(title,t){
   if(!String(t||'').trim()){toast('Нечего отправлять');return false}
   const b=Sx.bridge('shareText');

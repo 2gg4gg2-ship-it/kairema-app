@@ -51,11 +51,11 @@ const Quality=(()=>{
  const LBL={auto:'Авто',on:'Вкл',off:'Выкл'};
  Hooks.on('settings:rendered',v=>{
   const ab=$('[data-go="about"]',v);if(!ab||$('[data-qh]',v))return;
-  const r1=el('<button class="sr" data-qh><span class="si c">'+ic('tpl')+'</span><span class="m"><b></b><small></small></span><span class="qv"></span></button>');
+  const r1=el('<button class="sr sx-r" data-qh><span class="si">'+ic('tpl')+'</span><span class="m"><b></b><small></small></span><span class="qv"></span></button>');
   $('b',r1).textContent=L('Подсказки для слабых моделей');$('small',r1).textContent=L('Простые правила для небольших моделей: короткие фразы, шаги, ровные таблицы');
   const q=$('.qv',r1),draw=()=>{q.textContent=L(LBL[help()]||'Авто')};draw();
   r1.onclick=()=>{const n={auto:'on',on:'off',off:'auto'}[help()]||'on';set(KH,n);draw();toast(L(LBL[n]))};
-  const r2=el('<button class="sr" data-qc><span class="si c">'+ic('edit')+'</span><span class="m"><b></b><small></small></span><span class="sw"></span></button>');
+  const r2=el('<button class="sr sx-r" data-qc><span class="si">'+ic('edit')+'</span><span class="m"><b></b><small></small></span><span class="sw"></span></button>');
   $('b',r2).textContent=L('Убирать иероглифы');$('small',r2).textContent=L('Если вы пишете не на китайском, лишние иероглифы из ответа удаляются');
   const sw=$('.sw',r2),d2=()=>sw.classList.toggle('on',cjkOff());d2();
   r2.onclick=()=>{set(KC,cjkOff()?'0':'1');d2()};
