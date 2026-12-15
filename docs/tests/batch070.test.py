@@ -20,7 +20,7 @@ with sync_playwright() as p:
     pg.evaluate("""(()=>{Chx.load();for(const t of ['Первый чат','Второй чат']){const c=Chx.fresh();c.title=t;c.named=1;c.msgs=[{r:'u',t:'вопрос',q:'вопрос'},{r:'a',t:'ответ'}];c.ts=Date.now();Chx.list.push(c)}Chx.persist()})()""")
     pg.evaluate("show('api')"); pg.wait_for_timeout(500)
     top = pg.evaluate("[...document.querySelectorAll('#v-api .top > *')].map(e=>e.getAttribute('data-drw')!==null?'menu':e.tagName)")
-    check('в шапке чата только кнопка меню', top == ['menu'], top)
+    check('в шапке чата меню первым (0.69.0: плюс провайдер и «+»)', top[:1] == ['menu'], top)
     vis = pg.evaluate("(()=>{const e=document.querySelector('#v-api [data-drw]');const r=e.getBoundingClientRect();return [r.width,r.height,getComputedStyle(e).display]})()")
     check('кнопка меню видима (не меньше 40 dp)', vis[0] >= 40 and vis[1] >= 40 and vis[2] != 'none', vis)
     ico = pg.evaluate("(()=>{const p=document.querySelector('#v-api [data-drw] svg path');return !!p&&p.getBoundingClientRect().width>0})()")
@@ -29,7 +29,7 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/claude-0/-home-claude/b7c70303-2355-534f-a00b-a398943955b4/scratchpad/drw_070_list.png')
     labels = pg.evaluate("[...document.querySelectorAll('.drw-a .drw-r, .drw-f .drw-r')].map(e=>e.querySelector('b').textContent)")
     check('в шторке нет «Терминала»', 'Терминал' not in labels, labels)
-    check('в шторке есть «Новый чат», «Проекты», «Все чаты», «Тема», «Настройки»', all(x in labels for x in ['Новый чат','Проекты','Все чаты','Тема','Настройки']), labels)
+    check('в шторке есть «Новый чат», «Проекты», «Все чаты», «Тема», «Настройки»', all(x in labels for x in ['Новый чат','Проекты','Все чаты','Закладки','Настройки']), labels)
     n = pg.evaluate("document.querySelectorAll('.drw-l .drw-r').length")
     check('список чатов совпадает с хранилищем', n == pg.evaluate("Chx.list.length"), n)
     # меню чата поверх шторки
@@ -59,13 +59,9 @@ with sync_playwright() as p:
     inproj = pg.evaluate("[...document.querySelectorAll('.drw-l .drw-r b')].map(e=>e.textContent)")
     check('в проекте виден его чат', 'Первый чат' in inproj or any('Первый' in x or 'Клон' in x for x in inproj), inproj)
     pg.screenshot(path='/tmp/claude-0/-home-claude/b7c70303-2355-534f-a00b-a398943955b4/scratchpad/drw_070_project.png')
-    # тема из шторки
-    pg.evaluate("[...document.querySelectorAll('.drw-f .drw-r')].find(e=>e.textContent.includes('Тема')).click()"); pg.wait_for_timeout(400)
-    check('«Тема» открывает выбор из шторки', pg.evaluate("!!document.querySelector('#tl2 .sr')") and pg.evaluate("document.querySelectorAll('#tl2 .sr').length") == 3)
-    pg.evaluate("document.querySelector('.sheet-bg')&&document.querySelector('.sheet-bg').remove()")
-    # в настройках темы нет
+    # тема (0.69.0): из шторки убрана, строка вернулась в настройки
     pg.evaluate("show('set')"); pg.wait_for_timeout(700)
-    check('в настройках нет строки «Тема»', not pg.evaluate("!!document.querySelector('#v-set [data-theme]')"))
+    check('строка «Тема» в настройках', pg.evaluate("!!document.querySelector('#v-set [data-theme]')"))
     check('ошибок на странице нет', not errs, errs)
     b.close()
 print(f'ИТОГ: {OK} ок, {len(BAD)} провалов', BAD)

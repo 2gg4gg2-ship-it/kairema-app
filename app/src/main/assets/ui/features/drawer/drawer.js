@@ -120,8 +120,8 @@ const Drw=(()=>{
   const pr=row('',I('folder'),L2('Проекты','Projects'),'');pr.onclick=()=>{view=view==='projects'?'chats':'projects';render()};pr.dataset.prj='1';a.append(pr);
   const all=row('',I('chat'),L2('Все чаты','All chats'),'');all.onclick=()=>go(()=>chatsPage());a.append(all);
   const f=$('.drw-f',s);
-  const th=row('',I('sun'),L2('Тема','Theme'),'');th.dataset.tm='1';th.querySelector('.m').insertAdjacentHTML('beforeend','<small></small>');
-  th.onclick=()=>{if(typeof themePick==='function')themePick()};
+  const th=row('',I('star'),L2('Закладки','Bookmarks'),'');th.dataset.marks='1';
+  th.onclick=()=>go(()=>{if(typeof Org!=='undefined')Org.screen()});
   const g=row('',I('set'),L2('Настройки','Settings'),'');g.onclick=()=>go(()=>show('set'));
   f.append(th,g);
   s.addEventListener('click',e=>{if(e.target.classList.contains('drw-sc'))close()});
@@ -136,6 +136,8 @@ const Drw=(()=>{
  api.isOpen=isOpen;
  /* Кнопка меню в шапке чата (делегирование: шапка перерисовывается) */
  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-drw]');if(b){e.preventDefault();api.open()}},false);
+ /* Кнопка «+» в шапке чата: новый чат (0.69.0) */
+ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-chn]');if(b){e.preventDefault();Chx.create(apiView)}},false);
  /* Свайп от левого края: палец начинается у края и уходит вправо */
  let sx=0,sy=0,on=0;
  document.addEventListener('touchstart',e=>{const t=e.touches[0];on=!isOpen()&&t.clientX<22;sx=t.clientX;sy=t.clientY},{passive:true});

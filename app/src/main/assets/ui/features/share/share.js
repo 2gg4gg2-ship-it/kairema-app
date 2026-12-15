@@ -163,6 +163,7 @@ Hooks.on('msg:render',(d,m)=>Sx.actions(d,m));
 Hooks.on('chat:answer',(m,bd)=>{const d=bd&&bd.closest&&bd.closest('.msg');if(d)Sx.actions(d,m)});
 Hooks.on('chat:rendered',v=>{
  Sx.icons();
- const n=$('[data-chn]',v);if(!n||$('[data-chs]',v))return;
+ /* 0.69.0: «Поделиться» убрано из шапки — оно в меню чата в шторке; кнопку больше не добавляем */
+ return;
  n.insertAdjacentHTML('afterend',`<button class="ib" data-chs aria-label="Поделиться чатом">${ic('shr')}</button>`);
  $('[data-chs]',v).onclick=Sx.chatSheet});

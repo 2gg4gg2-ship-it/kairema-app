@@ -5,7 +5,10 @@
 .cdjr .cda{display:flex;flex-direction:column;gap:8px}
 .cdjr .cda button,.cdjr .cda .more-old{min-height:48px;width:100%;margin:0}
 .cdjf{margin-top:12px}
-.cdb{display:block;margin:0 14px 4px;padding:6px 10px;width:calc(100% - 28px);text-align:left;font-size:var(--fs-xs);color:var(--ac);background:var(--s2);border-radius:var(--r-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 0.68.1: полоска агента — козырёк над карточкой поля ввода: та же ширина, что у .cmp (margin 10px), верхние углы как у карточки, нижние прямые; видимая высота 30 px; область касания 48 px (::after заходит вверх) */
+.cdb{position:relative;display:block;margin:0 10px;height:30px;padding:0 14px;line-height:28px;text-align:left;font-size:var(--fs-xs);color:var(--tx2);background:var(--s1);border:1px solid var(--line);border-bottom:0;border-radius:var(--r-2xl) var(--r-2xl) 0 0;box-sizing:border-box}
+.cdb::after{content:"";position:absolute;left:0;right:0;top:-18px;bottom:0}
+.cdbt{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cdt.on{color:var(--ac)}
 .cdc{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
 .cds{background:var(--s2);border-radius:var(--r-sm);font-size:var(--fs-xs);overflow:hidden}

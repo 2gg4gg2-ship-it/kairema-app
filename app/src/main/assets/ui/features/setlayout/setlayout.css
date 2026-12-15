@@ -37,3 +37,9 @@
 #v-set .sx-out{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:26px;min-height:52px;border-radius:var(--r-lg);background:var(--s1);border:1px solid var(--line);color:var(--tx2);font:var(--fw-semibold) var(--fs-body) var(--body)}
 #v-set .sx-out:active{background:var(--s2)}
 @media (prefers-reduced-motion:reduce){#v-set .sx-ab,#v-set .sx-ah svg{transition:none}}
+
+/* 0.69.0: «Дополнительно» — счётчик только в свёрнутом виде; почта в карточке профиля — ссылка на аккаунт; «Очистить» у больших файлов — красная кнопка */
+#v-set .sx-adv.on .sx-ah em{display:none}
+#v-set .sx-id .card.pf small.sx-em{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;display:inline-block;padding:4px 0;min-height:24px}
+#v-set .sx-clr{display:inline-flex;align-items:center;flex:none;min-height:48px;padding:0 12px;margin:-11px -10px -11px 0;border-radius:var(--r-md);color:var(--err);font:var(--fw-semibold) var(--fs-sm)/1 var(--body)}
+#v-set .sx-clr:active{background:var(--s2)}

@@ -29,3 +29,9 @@
 .drw.spg{transform:none;background:none;padding:0;display:block;transition:none}
 /* Меню чата и шторки «Тема» открываются поверх шторки */
 .drw-r .drw-dots{pointer-events:auto}
+/* Шапка чата (0.69.0): меню слева, провайдер и модель по центру, «+» справа */
+.top.tp{display:flex;align-items:center;gap:10px}
+.top.tp>.ib{flex:none}
+.top.tp>.prow{flex:1;min-width:0;margin:0;padding:10px 14px;overflow:hidden}
+.top.tp>.prow .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top.tp+.msgs{margin-top:0}

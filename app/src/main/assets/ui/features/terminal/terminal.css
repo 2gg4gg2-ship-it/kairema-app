@@ -51,3 +51,10 @@
 .tout *{-webkit-user-select:text;user-select:text}
 .tout::selection,.tout *::selection{background:#fff;color:#000}
 .tm-fix{margin:10px 0 0;width:100%;min-height:44px}
+/* 0.68.1: кнопки управления сессией. Недоступная приглушена, а не красная (раньше «Выключить» была красной при выключенной сессии).
+   «Выключить» красная только когда сессия активна; «Запустить» акцентная, когда сессия выключена. Логика кнопок не менялась. */
+.ses .tm-ctl .sb[data-a]:disabled{opacity:.42;color:var(--tx2);border-color:var(--line);background:var(--s1);box-shadow:none}
+.ses .tm-ctl .sb[data-a]:disabled svg.i{color:var(--tx2)}
+.ses[data-mark=off] .tm-ctl .sb[data-a=on]:not(:disabled){color:var(--tx);border-color:var(--ac);background:var(--s2)}
+.ses[data-mark=off] .tm-ctl .sb[data-a=on]:not(:disabled) svg.i{color:var(--g)}
+.ses[data-mark=on] .tm-ctl .sb[data-a=off]:not(:disabled){color:var(--r);border-color:color-mix(in srgb,var(--r) 55%,var(--line))}

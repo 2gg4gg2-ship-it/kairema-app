@@ -113,11 +113,13 @@ function setView(){const v=$('#v-set'),p=S.p,TN=['Тёмная','Светлая'
  ${row('plus','Добавить обычного провайдера','Название, API URL и ключ','data-go="add"',1)}${row('plus','Добавить провайдера поиска в сети','Для поиска в интернете','data-go="adds"',1)}
  <div class="sh">Поиск в сети</div>
  ${row('globe','Включить поиск в интернете','Позволяет ИИ искать актуальную информацию в интернете через API-провайдер.','data-tg="web"',1,`<span class="sw ${S.web?'on':''}"></span>`)}
+ ${row('sun','Тема',TN[TK.indexOf(S.theme)],'data-theme',1)}
  <div class="sh">Интерфейс</div>
- ${row('info','О приложении','Версия: '+APP_VERSION,'data-go="about"',1)}
+ ${row('info','О приложении','Лицензии, благодарности и контакты','data-go="about"',1)}
  <button class="sr out" style="--i:${i++}" data-act="out"><span class="si">${ic('out')}</span><span class="m"><b>Выйти из аккаунта</b></span></button></div>`;
  $$('[data-go]',v).forEach(b=>b.onclick=()=>({prof:()=>openScreen('profile'),mem:()=>openScreen('memory'),prov:()=>openScreen('providers'),tpl:()=>openScreen('templates'),add:()=>provForm(-1,setView,'chat'),adds:()=>provForm(-1,setView,'search'),about:()=>openScreen('about')})[b.dataset.go]());
  $$('[data-tg]',v).forEach(b=>b.onclick=()=>toggleWeb());
+ $('[data-theme]',v).onclick=themePick;
  $('[data-act=out]',v).onclick=logout;Hooks.run('settings:rendered',v);groupRows($('.st',v));Hooks.run('settings:grouped',v);if(typeof SetLayout!=='undefined')SetLayout.apply($('.st',v))}
 /* Строки настроек подряд складываются в скруглённую карточку, чтобы ничего не «висело» в воздухе. */
 function groupRows(box){if(!box)return;let g=null;[...box.children].forEach(c=>{if(c.matches('.sr,.pill')){if(!g){g=el('<div class="grp"></div>');c.before(g)}g.append(c)}else g=null})}

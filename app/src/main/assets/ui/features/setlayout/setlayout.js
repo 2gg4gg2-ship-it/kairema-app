@@ -33,6 +33,7 @@ const SetLayout=(()=>{
   backup:'<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>',
   qh:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
   'game-go':'<rect x="3" y="7" width="18" height="11" rx="4"/><path d="M8 10v5M5.5 12.5h5"/><circle cx="15.5" cy="11" r=".8"/><circle cx="18" cy="14" r=".8"/>',
+  ragc:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   rag:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5z"/><path d="M14 3v5h5M9 14h6M9 17h4"/>'};
  const key=e=>{
   if(e.matches('.card.pf'))return'prof';
@@ -48,10 +49,18 @@ const SetLayout=(()=>{
   r.classList.add('sx-r');
   const k=key(r),si=r.querySelector('.si');
   if(si&&P[k])si.innerHTML='<svg class="i" viewBox="0 0 24 24">'+P[k]+'</svg>';
+  /* 0.69.0: у строк «Вибро» и «Звуки» справа стрелка, как у остальных */
+  if((k==='feel'||k==='feels')&&!r.querySelector(':scope>svg:last-child'))r.insertAdjacentHTML('beforeend',ic('chevR'));
   g.append(r)});return g};
  const head=t=>{const h=div('sx-h');h.textContent=t;return h};
  /* Живое состояние в самой строке: у «Поиска» Включён/Выключен (переключатель справа), у «Провайдеров ИИ» сколько подключено */
  function live(e,k){
+  if(k==='ragc'){
+   const sm=e.querySelector('small');if(!sm)return;
+   const w=typeof L==='function'?L('Очистить'):'Очистить',parts=sm.textContent.split(' · ');
+   if(parts[parts.length-1]!==w)return;
+   parts.pop();sm.textContent=parts.join(' · ');
+   const c=document.createElement('span');c.className='sx-clr';c.setAttribute('role','button');c.textContent=w;e.append(c);return}
   if(k==='web'){
    const b=e.querySelector('b'),s=e.querySelector('small'),sw=e.querySelector('.sw');
    if(b)b.textContent='Поиск';
@@ -59,13 +68,19 @@ const SetLayout=(()=>{
    upd();e.addEventListener('click',()=>setTimeout(upd,60))}}
  function apply(box){
   if(!box||box.querySelector(':scope>.sx'))return;
+  /* 0.69.0: «Закладки» убраны из настроек (переезжают в шторку слева); их обработчик не трогаем */
+  box.querySelectorAll('[data-org-s]').forEach(e=>e.remove());
   const rows=new Map(),extra=[];
   [...box.querySelectorAll('.sr,.pill,.card.pf,.card.hp-set')].forEach(e=>{const k=key(e);if(!rows.has(k))rows.set(k,e);else extra.push(e)});
+  if(rows.get('ragc'))live(rows.get('ragc'),'ragc');
   const take=k=>{const e=rows.get(k);if(e)rows.delete(k);return e};
   const root=div('sx');
   /* 1. кто вы */
   const pf=take('prof'),ac=take('acc');
-  if(pf||ac){const g=group([pf,ac].filter(Boolean));g.classList.add('sx-id');root.append(g)}
+  /* 0.69.0: один профиль. Почта выводится один раз, в карточке; нажатие на неё открывает аккаунт, строка «Аккаунт» не нужна */
+  if(pf&&ac){const sm=pf.querySelector('small'),em=ac.querySelector('small');if(sm&&em){sm.textContent=em.textContent;sm.classList.add('sx-em');sm.setAttribute('role','button');sm.onclick=e=>{e.stopPropagation();if(ac.onclick)ac.onclick()}}ac.remove()}
+  const idRows=pf?[pf]:(ac?[ac]:[]);
+  if(idRows.length){const g=group(idRows);g.classList.add('sx-id');root.append(g)}
   /* 2. сколько провайдеров подключено: показываем в строке «Провайдеры ИИ», старая плитка «Сервисы» не нужна */
   const nm=(k,t,sub)=>{const e=rows.get(k);if(!e)return;const b=e.querySelector('b'),sm=e.querySelector('small');if(b)b.textContent=t;if(sm&&sub)sm.textContent=sub};
   nm('add','Провайдеры ИИ','Название, API URL и ключ');nm('adds','Провайдер поиска','Подключение поиска в интернете');
