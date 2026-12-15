@@ -264,7 +264,7 @@
 | `system/SystemBridge.kt` | 241 | Системные панели, клавиатура и тема телефона. |
 | `terminal/Shell.kt` | 172 | Настоящая оболочка Android (/system/bin/sh) для терминала. |
 | `terminal/TermuxResultReceiver.kt` | 14 | Принимает результат команды от Termux и передаёт его в TermuxRunner. |
-| `terminal/TermuxRunner.kt` | 154 | Запуск команд в Termux (если он установлен). |
+| `terminal/TermuxRunner.kt` | 156 | Запуск команд в Termux (если он установлен). |
 | `update/UpdateRules.kt` | 21 | Правила обновления без Android: какой репозиторий и какой адрес APK разрешены. Проверяются тестами. |
 | `update/Updater.kt` | 103 | Обновление из приложения: берёт последний релиз с GitHub (releases/latest), скачивает APK и открывает системную установку. |
 

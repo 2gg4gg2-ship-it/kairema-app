@@ -1,6 +1,6 @@
 package com.kairema.app.terminal
 
-import android.app.Activity
+import com.kairema.app.host.WebHost
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -36,7 +36,9 @@ class TermuxRunner(private val ctx: Context) {
 
     /** Показывает системное окно запроса разрешения RUN_COMMAND (на некоторых прошивках этого пункта нет в настройках приложения). */
     fun requestPermission() {
-        val a = ctx as? Activity ?: return
+        /* 0.66.1: ctx здесь — applicationContext (мост живёт в WebHost, а не в Activity), поэтому окно берём у WebHost.
+           Раньше ctx as? Activity всегда давал null, и окно разрешения не показывалось. */
+        val a = WebHost.activity ?: return
         a.runOnUiThread { a.requestPermissions(arrayOf(PERM), REQ_PERM) }
     }
 
