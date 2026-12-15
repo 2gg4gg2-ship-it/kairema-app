@@ -1,5 +1,5 @@
 /* Шторка слева (drawer.js) */
-.drw{position:fixed;inset:0;z-index:60;pointer-events:none}
+.drw{position:fixed;inset:0;z-index:24;pointer-events:none}
 .drw.on{pointer-events:auto}
 .drw-sc{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .28s var(--ease)}
 .drw.on .drw-sc{opacity:1}
@@ -27,3 +27,5 @@
 @media (prefers-reduced-motion:reduce){.drw-p,.drw-sc{transition:none}}
 /* Шторка также помечена классом spg, чтобы кнопка «Назад» Android её закрывала; общие стили spg здесь не нужны */
 .drw.spg{transform:none;background:none;padding:0;display:block;transition:none}
+/* Меню чата и шторки «Тема» открываются поверх шторки */
+.drw-r .drw-dots{pointer-events:auto}

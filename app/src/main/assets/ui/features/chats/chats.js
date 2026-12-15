@@ -90,6 +90,8 @@ Chx.load=()=>{
  }catch(e){Chx.broken=1}}
  Chx.list.sort((a,b)=>b.ts-a.ts);
  Chx.open(Chx.list[0]||Chx.fresh())};
+/* Копия чата (0.68.0): те же сообщения, новый id и время; название получает пометку «(копия)» */
+Chx.clone=c=>{Chx.load();const n=Chx.fresh();n.title=c.title?c.title+' (копия)':'';n.named=c.title?1:0;n.msgs=c.msgs.filter(m=>m.t).map(m=>Chx.hyd(Chx.ser(m)));n.ts=Date.now();Chx.list.push(n);Chx.persist();return n};
 Chx.newChat=()=>{Chx.load();if(Chx.cur.msgs.length)Chx.open(Chx.fresh())};
 Chx.warnFull=()=>{
  const n=Date.now();if(n-Chx.w<60000)return;Chx.w=n;
@@ -214,10 +216,7 @@ function chatsPage(){
    const n=c.msgs.filter(m=>m.t).length;
    $('small',r).textContent=Chx.when(c.ts)+' · '+(n?n+(LANG==='en'?' msgs':' сообщ.'):(LANG==='en'?'empty':'пусто'));
    r.onclick=()=>{d.close();Chx.open(c);apiView()};
-   $('[data-m]',r).onclick=e=>{e.stopPropagation();const items=[
-    {i:'pin',l:c.pinned?'Открепить':'Закрепить',f:()=>Chx.pin(c,()=>d.r())},
-    {i:'edit',l:'Переименовать',f:()=>Chx.rename(c,()=>d.r())},
-    {i:'trash',l:'Удалить',d:1,f:()=>Chx.remove(c,()=>{r.classList.add('gone');r.style.setProperty('--o',0);setTimeout(()=>d.r(),340)})}];Hooks.run('chats:menu',items,c,d);menu(items)};
+   $('[data-m]',r).onclick=e=>{e.stopPropagation();const items=Drw.chatItems(c,()=>d.r());Hooks.run('chats:menu',items,c,d);menu(items)};
    Hooks.run('chats:row',r,c);
    b.append(r)})
  },(typeof Srch!=='undefined'?`<button class="ib" data-chs aria-label="Поиск">${ic('search')}</button>`:'')+`<button class="ib" data-chn aria-label="Новый чат">${ic('plus')}</button>`);

@@ -114,11 +114,10 @@ function setView(){const v=$('#v-set'),p=S.p,TN=['Тёмная','Светлая'
  <div class="sh">Поиск в сети</div>
  ${row('globe','Включить поиск в интернете','Позволяет ИИ искать актуальную информацию в интернете через API-провайдер.','data-tg="web"',1,`<span class="sw ${S.web?'on':''}"></span>`)}
  <div class="sh">Интерфейс</div>
- ${row('sun','Тема',TN[TK.indexOf(S.theme)],'data-theme',1)}${row('info','О приложении','Версия: '+APP_VERSION,'data-go="about"',1)}
+ ${row('info','О приложении','Версия: '+APP_VERSION,'data-go="about"',1)}
  <button class="sr out" style="--i:${i++}" data-act="out"><span class="si">${ic('out')}</span><span class="m"><b>Выйти из аккаунта</b></span></button></div>`;
  $$('[data-go]',v).forEach(b=>b.onclick=()=>({prof:()=>openScreen('profile'),mem:()=>openScreen('memory'),prov:()=>openScreen('providers'),tpl:()=>openScreen('templates'),add:()=>provForm(-1,setView,'chat'),adds:()=>provForm(-1,setView,'search'),about:()=>openScreen('about')})[b.dataset.go]());
  $$('[data-tg]',v).forEach(b=>b.onclick=()=>toggleWeb());
- $('[data-theme]',v).onclick=()=>{const s=sheet(`<h2 style="margin-bottom:8px">Тема</h2><div id="tl2"></div>`);TK.forEach((k,j)=>{const b=el(`<button class="sr in" style="--i:${j}"><span class="m"><b>${TN[j]}</b></span>${S.theme===k?ic('ok'):''}</button>`);b.onclick=()=>{S.theme=k;st.set('kth',k);applyTheme();s.close();setView();toast('Сохранено')};$('#tl2',s).append(b)})};
  $('[data-act=out]',v).onclick=logout;Hooks.run('settings:rendered',v);groupRows($('.st',v));Hooks.run('settings:grouped',v);if(typeof SetLayout!=='undefined')SetLayout.apply($('.st',v))}
 /* Строки настроек подряд складываются в скруглённую карточку, чтобы ничего не «висело» в воздухе. */
 function groupRows(box){if(!box)return;let g=null;[...box.children].forEach(c=>{if(c.matches('.sr,.pill')){if(!g){g=el('<div class="grp"></div>');c.before(g)}g.append(c)}else g=null})}
@@ -130,3 +129,6 @@ let CUR='api';
 function show(v){if(v===CUR)return;const ks=TABS.map(x=>x[0]),dir=ks.indexOf(v)>ks.indexOf(CUR)?1:-1,nv=$('#v-'+v),ov=$('#v-'+CUR);$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));({api:apiView,term:()=>typeof termView==='function'&&termView(),set:setView})[v]?.();
  nv.style.transition='none';nv.style.setProperty('--x',dir*24+'px');void nv.offsetWidth;nv.style.transition='';ov.style.setProperty('--x',-dir*24+'px');ov.classList.remove('on');nv.classList.add('enter','on');setTimeout(()=>nv.classList.remove('enter'),1000);CUR=v}
 $$('.tab').forEach(t=>t.onclick=()=>openScreen(t.dataset.screenTarget));
+
+/* Тема выбирается в шторке слева (0.68.0): здесь её больше нет */
+function themePick(){const TN=['Тёмная','Светлая','Авто'],TK=['dark','light','auto'];const s=sheet(`<h2 style="margin-bottom:8px">Тема</h2><div id="tl2"></div>`);TK.forEach((k,j)=>{const b=el(`<button class="sr in" style="--i:${j}"><span class="m"><b>${TN[j]}</b></span>${S.theme===k?ic('ok'):''}</button>`);b.onclick=()=>{S.theme=k;st.set('kth',k);applyTheme();s.close();if(typeof setView==='function')setView();if(typeof Drw!=='undefined')Drw.foot();toast('Сохранено')};$('#tl2',s).append(b)})}
