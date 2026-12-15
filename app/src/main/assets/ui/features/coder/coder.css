@@ -1,3 +1,10 @@
+/* 0.66.2: журнал агента — строки шагов и кнопки отката не ниже 48 dp */
+.cdjs{min-height:48px;display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);font-size:var(--fs-sm);line-height:1.4;color:var(--tx);overflow-wrap:break-word}
+.cdjl{max-height:46vh;overflow:auto;margin-top:8px}
+.cdjr{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.cdjr .cda{display:flex;flex-direction:column;gap:8px}
+.cdjr .cda button,.cdjr .cda .more-old{min-height:48px;width:100%;margin:0}
+.cdjf{margin-top:12px}
 .cdb{display:block;margin:0 14px 4px;padding:6px 10px;width:calc(100% - 28px);text-align:left;font-size:var(--fs-xs);color:var(--ac);background:var(--s2);border-radius:var(--r-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cdt.on{color:var(--ac)}
 .cdc{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}

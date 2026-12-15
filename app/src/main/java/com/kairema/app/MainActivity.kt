@@ -12,6 +12,7 @@ import com.kairema.app.host.WebHost
 import com.kairema.app.service.AppState
 import com.kairema.app.service.Notifier
 import com.kairema.app.share.Inbox
+import com.kairema.app.widget.NewChat
 
 /**
  * Экран приложения. Окно интерфейса (WebView) принадлежит процессу, см. host/WebHost.
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.parseColor("#0B0B0C"))
         WebHost.attachTo(this, root)
         setContentView(root)
+        if (NewChat.wants(intent)) WebHost.openNewChat()
         if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
         }
@@ -78,6 +80,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (Inbox.accept(this, intent)) WebHost.inboxArrived()
+        if (NewChat.wants(intent)) WebHost.openNewChat()
     }
 
     // Тема телефона сменилась: сообщаем интерфейсу (uiMode обрабатывается без пересоздания окна).

@@ -1,0 +1,29 @@
+/* Шторка слева (drawer.js) */
+.drw{position:fixed;inset:0;z-index:60;pointer-events:none}
+.drw.on{pointer-events:auto}
+.drw-sc{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .28s var(--ease)}
+.drw.on .drw-sc{opacity:1}
+.drw-p{position:absolute;top:0;bottom:0;left:0;width:min(84vw,330px);display:flex;flex-direction:column;gap:4px;background:var(--bg);border-right:1px solid var(--line);padding:calc(var(--sat) + 14px) 12px calc(var(--sab) + 10px);transform:translateX(-102%);transition:transform .28s var(--ease);overflow:hidden;box-sizing:border-box}
+.drw.on .drw-p{transform:none}
+.drw-h{padding:4px 10px 10px}
+.drw-brand{font:var(--fw-bold) var(--fs-xl)/1.1 var(--disp);letter-spacing:-.02em;color:var(--tx)}
+.drw-a{display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.drw-l{flex:1;min-height:0;overflow-y:auto;margin:0 -4px;padding:0 0 8px}
+.drw-r{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 10px;border:0;border-radius:var(--r-md);background:none;color:var(--tx);font:inherit;text-align:left;box-sizing:border-box}
+.drw-r:active{background:var(--s2)}
+.drw-r.cur{background:var(--s2)}
+.drw-r>svg.i{flex:none;width:20px;height:20px;color:var(--tx2)}
+.drw-r .m{flex:1;min-width:0}
+.drw-r b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--fw-semibold) var(--fs-body)/1.25 var(--body);color:var(--tx)}
+.drw-r b.chx-un{font-style:italic;color:var(--tx2)}
+.drw-r small{display:block;margin-top:2px;color:var(--tx2);font:var(--fw-regular) var(--fs-xs)/1.3 var(--body)}
+.drw-r .chx-pin svg{width:12px;height:12px;vertical-align:-1px;margin-right:4px;color:var(--tx2)}
+.drw-dots{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:-8px -6px -8px 0;border-radius:var(--r-circle);color:var(--tx2)}
+.drw-dots svg.i{width:18px;height:18px}
+.drw-sec{margin:14px 10px 6px;font:var(--fw-semibold) var(--fs-xs)/1 var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--tx2)}
+.drw-f{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.drw-f .drw-r{flex:1;justify-content:center;background:var(--s1);border:1px solid var(--line);min-height:48px}
+.drw-f .drw-r:active{background:var(--s2)}
+@media (prefers-reduced-motion:reduce){.drw-p,.drw-sc{transition:none}}
+/* Шторка также помечена классом spg, чтобы кнопка «Назад» Android её закрывала; общие стили spg здесь не нужны */
+.drw.spg{transform:none;background:none;padding:0;display:block;transition:none}

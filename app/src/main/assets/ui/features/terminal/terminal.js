@@ -64,7 +64,12 @@ const Term=(()=>{
    Native.sync('termuxRequestPermission');
    for(let i=0;i<TERMUX_WAIT&&!sx.permission;i++){await wait(1000);try{sx=JSON.parse(Native.sync('termuxStatus')||'{}')}catch(e){}}
    add(sx.permission?'o':'e',(sx.permission?'✓ ':'✗ ')+T2('Разрешение «Run commands in Termux environment»','Permission “Run commands in Termux environment”'));
-   if(!sx.permission){add('o',T2('Окно не появилось или вы отказали. Попробуйте ещё раз нажать «Проверить Termux». Если окна нет и в настройках Kairema нет этого разрешения, напишите об этом в чат: есть запасной способ.','The window did not appear or you denied it. Tap “Check Termux” again. If there is no window and no such permission in Kairema settings, tell the assistant: there is a fallback.'));return}}
+   if(!sx.permission){add('o',T2('Окно не появилось или вы отказали. Попробуйте ещё раз нажать «Проверить Termux». Если окна нет и в настройках Kairema нет этого разрешения, напишите об этом в чат: есть запасной способ.','The window did not appear or you denied it. Tap “Check Termux” again. If there is no window and no such permission in Kairema settings, tell the assistant: there is a fallback.'));
+    /* 0.66.2: кнопка «Открыть Termux» — например, если Termux закрыт или нужно включить allow-external-apps */
+    if(typeof sheet==='function'){const s=sheet(`<h2 style="margin-bottom:10px">${esc(T2('Termux','Termux'))}</h2><p class="ac-note">${esc(T2('Откройте Termux, один раз выполните команду allow-external-apps=true в его настройках и вернитесь сюда.','Open Termux, run allow-external-apps=true once in its settings and come back here.'))}</p><button class="btn" data-otx style="width:100%;min-height:48px;margin-top:8px">${esc(T2('Открыть Termux','Open Termux'))}</button><button class="btn ghost" data-otc style="width:100%;min-height:48px;margin-top:8px">${esc(T2('Закрыть','Close'))}</button>`);
+     $('[data-otx]',s).onclick=()=>{try{Native.sync('termuxOpen')}catch(e){}};
+     $('[data-otc]',s).onclick=()=>s.close()}
+    return}}
   add('c','› '+T2('Пробный запуск в Termux','Test run in Termux'));
   const r=await exec('echo termux-ok; python --version 2>&1 | head -1; git --version 2>&1 | head -1; curl --version 2>&1 | head -1',{backend:'termux',timeout:60});
   if(r.out)add('o',r.out);

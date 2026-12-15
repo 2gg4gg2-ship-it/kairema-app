@@ -740,7 +740,7 @@ let thinkTo=null;
   let b=$('[data-coder]',cmp);
   if(!b){const tb=$('[data-tb]',cmp);if(!tb)return;b=el('<button class="cb cdt" data-coder aria-label="Агент-программист" title="Агент-программист">'+ic('term')+'</button>');tb.before(b);b.onclick=()=>{cfg.on=cfg.on?0:1;save();barAnim=1;b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump');if(cfg.on&&!localStorage.getItem('kairema.coder.seen')){try{localStorage.setItem('kairema.coder.seen','1')}catch(e){}panel()}bar(v)}}
   b.classList.toggle('on',!!cfg.on);b.setAttribute('aria-pressed',cfg.on?'true':'false');
-  if(cfg.on){const x=el('<button class="cdb"></button>');x.textContent=L('Агент')+' · '+L(MODES[cfg.mode][0])+' · '+fold();if(anim)x.classList.add('in');x.onclick=panel;cmp.before(x)}keep();/* полоска доводит высоту ленты ещё несколько кадров: следим за ней недолго */if(near&&mb&&window.ResizeObserver){const ro=new ResizeObserver(keep);ro.observe(mb);setTimeout(()=>ro.disconnect(),1200)}}
+  if(cfg.on){const x=el('<button class="cdb"></button>');x.textContent=L('Агент')+' · '+L(MODES[cfg.mode][0])+' · '+fold();if(anim)x.classList.add('in');x.onclick=journal;cmp.before(x)}keep();/* полоска доводит высоту ленты ещё несколько кадров: следим за ней недолго */if(near&&mb&&window.ResizeObserver){const ro=new ResizeObserver(keep);ro.observe(mb);setTimeout(()=>ro.disconnect(),1200)}}
  /* Выбор папки проекта: обзор каталогов в Termux или песочнице. */
 async function pickDir(done){
   const s=sheet('<h2></h2><div class="cdwd" data-w></div><div class="cdls" data-l></div><div class="two" style="margin-top:10px"><button class="btn ghost" data-x></button><button class="btn" data-ok></button></div>');
@@ -762,6 +762,24 @@ async function pickDir(done){
   $('[data-x]',s).onclick=()=>s.close();$('[data-ok]',s).onclick=()=>{if(cur!==null&&(cur||tb)){cfg.dir=tb?(cur||'~'):cur;envC=null;save();done&&done(cfg.dir)}s.close()};
   go('')}
 
+ /* 0.66.2: журнал агента. Тап по полоске агента: шаги последнего запуска и откат тем же кодом, что под ответом агента. */
+ function lastRun(){
+  const ms=(typeof Chx!=='undefined'&&Chx.cur&&Chx.cur.msgs)||[];
+  for(let i=ms.length-1;i>=0;i--){const x=ms[i];if(x&&x.r==='a'&&x.ag&&x.ag.length)return x}
+  return null};
+ function journal(){
+  const m=lastRun();
+  const s=sheet('<h2></h2><p class="sub cdjsub" style="margin:6px 0 4px;font-size:13px;line-height:1.4"></p><div class="cdjl"></div><div class="cdjr"></div><div class="two cdjf"><button class="btn ghost" data-set></button><button class="btn ghost" data-x></button></div>');
+  $('h2',s).textContent=L('Журнал агента');
+  $('[data-x]',s).textContent=L('Закрыть');$('[data-x]',s).onclick=()=>s.close();
+  $('[data-set]',s).textContent=L('Настройки агента');$('[data-set]',s).onclick=()=>{s.close();panel()};
+  const sub=$('.cdjsub',s),list=$('.cdjl',s),rb=$('.cdjr',s);
+  if(!m){sub.textContent=L('Агент ещё не запускался');rb.textContent=L('Откатывать нечего');return}
+  sub.textContent=L('Шаги последнего запуска')+': '+m.ag.length;
+  m.ag.forEach((x,i)=>{const r=document.createElement('div');r.className='cdjs';r.textContent=(i+1)+'. '+(x.h||x.n||'')+(x.st?' · '+(stLbl[x.st]||x.st):'');list.append(r)});
+  const mine=snaps.size?new Map(snaps):null;
+  if(!m.cp&&!(mine&&mine.size)){rb.textContent=L('Откатывать нечего');return}
+  actions(rb,m,mine)};
  function panel(){
   const s=sheet('<h2></h2><p class="sub" style="margin:6px 0 4px;font-size:13px;line-height:1.4"></p><div class="cdbody"></div>');
   $('h2',s).textContent=L('Агент-программист');

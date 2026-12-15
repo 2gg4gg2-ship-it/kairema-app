@@ -56,7 +56,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+
+            <!-- Статический ярлык «Новый чат» (долгое нажатие на значок) -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Виджет «Новый чат» на рабочем столе -->
+        <receiver
+            android:name=".widget.NewChatWidget"
+            android:exported="false"
+            android:label="@string/widget_new_chat">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
         <!-- Файлы для «Поделиться» (только чтение, временная папка cache/share) -->
         <provider

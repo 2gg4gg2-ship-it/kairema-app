@@ -40,6 +40,9 @@ object WebHost {
     const val REQ_FILE = 1
     const val REQ_MEDIA = 7103
     const val INBOX_JS = "window.Inbox&&Inbox.check()"
+    /* Новый чат с ярлыка или виджета: та же функция, что у кнопки «Новый чат» в интерфейсе. */
+    /* Chx объявлен как const верхнего уровня (не свойство window), поэтому проверяем через typeof. */
+    const val NEW_CHAT_JS = "(function(){try{if(typeof Chx!=='undefined'&&Chx.newChat){Chx.newChat();if(typeof apiView==='function')apiView();}}catch(e){}})()"
     const val BACK_JS = """(function(){
             var a=document.querySelectorAll('.pbg,.sheet-bg,.spg');
             if(!a.length)return false;
@@ -51,6 +54,12 @@ object WebHost {
     @Volatile
     var activity: Activity? = null
         private set
+
+    /** Страница интерфейса загружена; до этого запрос «Новый чат» ждёт в pendingNewChat. */
+    @Volatile
+    private var pageReady = false
+    @Volatile
+    private var pendingNewChat = false
 
     private lateinit var app: Context
     private var web: WebView? = null
@@ -86,6 +95,11 @@ object WebHost {
                 w.evaluateJavascript(Guard.script(), null)
                 sys?.push()
                 if (Inbox.has()) w.evaluateJavascript(INBOX_JS, null)
+                pageReady = true
+                if (pendingNewChat) {
+                    pendingNewChat = false
+                    w.evaluateJavascript(NEW_CHAT_JS, null)
+                }
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -178,6 +192,7 @@ object WebHost {
         w.stopLoading()
         w.destroy()
         web = null
+        pageReady = false
         sys = null
         attach = null
         fileCallback = null
@@ -208,6 +223,16 @@ object WebHost {
     /** Пришло новое «Поделиться» при открытом приложении. */
     fun inboxArrived() {
         web?.evaluateJavascript(INBOX_JS, null)
+    }
+
+    /** Ярлык или виджет «Новый чат»: если страница готова, открываем сразу, иначе — когда она загрузится. */
+    fun openNewChat() {
+        val w = web
+        if (w == null || !pageReady) {
+            pendingNewChat = true
+            return
+        }
+        w.evaluateJavascript(NEW_CHAT_JS, null)
     }
 
     /** Кнопка «Назад»: сначала закрываем верхнюю шторку, меню или подэкран. Результат «true» значит, что закрыли. */

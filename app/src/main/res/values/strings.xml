@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_new_chat">+ Новый чат</string>
+    <string name="widget_new_chat_desc">Открывает Kairema на новом чате</string>
+    <string name="shortcut_new_chat_short">Новый чат</string>
+    <string name="shortcut_new_chat_long">Новый чат в Kairema</string>
+</resources>

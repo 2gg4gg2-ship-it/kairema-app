@@ -156,8 +156,8 @@
 | `features/chats/chats.css` | 23 | Стили модуля chats: диалог «Новый чат», кнопка «Удалить все чаты», анимация удаления. |
 | `features/chats/chats.js` | 251 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
 | `features/cmds/cmds.js` | 16 | БЫСТРЫЕ КОМАНДЫ «/» ДЛЯ ПРИЛОЖЕНИЯ ===== /new: новый чат · /agent: включить или выключить агента-программиста · /agent-set: настройки агента · /marks: закладки · /backup: |
-| `features/coder/coder.css` | 56 |  |
-| `features/coder/coder.js` | 827 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
+| `features/coder/coder.css` | 63 | 0.66.2: журнал агента — строки шагов и кнопки отката не ниже 48 dp |
+| `features/coder/coder.js` | 845 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
 | `features/coder/webtools.js` | 62 | ВЕБ-ИНСТРУМЕНТЫ АГЕНТА (Web) ===== Web.http(opts) — HTTP-запрос через нативный мост (Kotlin: Bridge.httpReq, правила в HttpRules.kt). |
 | `features/cost/cost.css` | 10 |  |
 | `features/cost/cost.js` | 94 | СЧЁТЧИК ТОКЕНОВ И РАСХОДОВ ===== Под каждым ответом ИИ: сколько токенов ушло и примерная цена. |
@@ -168,6 +168,8 @@
 | `features/design/design.css` | 29 | ДИЗАЙН-СЛОЙ 0.34: спокойный вид, один акцентный цвет ===== Только стили поверх ядра (подключается последним). |
 | `features/design/design.js` | 28 | ДИЗАЙН: спокойный вид и стартовые плитки пустого чата ===== Настройки и Справка оформлены только стилями (design.css): один цвет, ровные карточки, без пёстрых плиток. |
 | `features/draft/draft.js` | 30 | ЧЕРНОВИК: недописанное сообщение не пропадает ===== Раньше текст в поле ввода исчезал, если уйти в настройки или терминал (поле строится заново) или закрыть приложение. |
+| `features/drawer/drawer.css` | 30 | Шторка слева (drawer.js) |
+| `features/drawer/drawer.js` | 87 | Шторка слева (0.67.0) ===== Открывается кнопкой «меню» в шапке чата или свайпом от левого края. |
 | `features/feel/feel.js` | 85 | ВИБРО И ЗВУКИ ===== Вибро (Android: Bridge.haptic, запасной вариант navigator.vibrate): короткий «тик» на отправку и переключатели, мягкий двойной импульс, когда ИИ закон |
 | `features/filediff/filediff.css` | 11 |  |
 | `features/filediff/filediff.js` | 151 | ДИФФЫ И ОТКАТ ФАЙЛОВ АГЕНТА ===== Когда команда из чата (кнопка «Выполнить» или агент) явно пишет в файлы (> и >>, tee, sed -i, mv, cp, rm, touch, truncate), модуль до за |
@@ -218,7 +220,7 @@
 | `features/system/system.js` | 26 | СИСТЕМА: статус-бар, клавиатура, системная тема ===== Отступы под статус-бар, панель навигации и клавиатуру теперь применяет Kotlin (com.kairema.app.system.SystemBridge): |
 | `features/terminal/term-compat.js` | 110 | ТЕРМИНАЛ: совместимость с любыми моделями (от самых слабых до лучших) ===== Слабые модели не всегда оформляют команды правильно: забывают язык у блока, пишут «$ ls» вмест |
 | `features/terminal/terminal.css` | 54 | Стили модуля terminal. |
-| `features/terminal/terminal.js` | 263 | ТЕРМИНАЛ: настоящая оболочка Android и запуск команд из ответов ИИ ===== Команды выполняет Kotlin (Shell.kt, /system/bin/sh). |
+| `features/terminal/terminal.js` | 268 | ТЕРМИНАЛ: настоящая оболочка Android и запуск команд из ответов ИИ ===== Команды выполняет Kotlin (Shell.kt, /system/bin/sh). |
 | `features/tools/tools.css` | 80 | Меню «+», метки режимов в поле ввода, размышления, изображения |
 | `features/tools/tools.js` | 238 | ФУНКЦИИ ЧАТА: меню «+», режимы ответа, создание изображений, глубокое исследование ===== Кнопка «+» в поле ввода открывает список: вложения (галерея, камера, файлы) и фун |
 | `features/updater/updater.css` | 4 |  |
@@ -226,16 +228,16 @@
 | `features/vision/vision.js` | 112 | КАРТИНКИ ДЛЯ МОДЕЛЕЙ БЕЗ ЗРЕНИЯ ===== Модель без зрения (DeepSeek, Llama 3, Qwen без VL и т. |
 | `features/waiting/waiting.css` | 6 | Ожидание ответа модели: строка статуса в пузыре (класс .wait) и точка, которая мерцает |
 | `features/websearch/websearch.js` | 49 | ПОИСК В ИНТЕРНЕТЕ: модель сама решает, нужен ли поиск, и составляет запросы ===== Раньше в поисковик уходил сырой текст вопроса: «а в Москве?» искалось дословно и находил |
-| `index.html` | 121 |  |
+| `index.html` | 123 |  |
 
 ### Индекс файлов Kotlin (`app/src/main/java/com/kairema/app`)
 
 | Файл | Строк | Описание |
 |---|---|---|
-| `MainActivity.kt` | 106 | Экран приложения. |
+| `MainActivity.kt` | 109 | Экран приложения. |
 | `attach/Attach.kt` | 415 | Выбор фото и файлов без файлового выбора WebView. |
 | `attach/ZipText.kt` | 290 | Лимиты чтения архива. |
-| `bridge/Bridge.kt` | 1172 | Мост между интерфейсом (JS) и нативным кодом. |
+| `bridge/Bridge.kt` | 1184 | Мост между интерфейсом (JS) и нативным кодом. |
 | `bridge/Guard.kt` | 22 | Защита моста. |
 | `bridge/HttpRules.kt` | 32 | Правила универсального сетевого метода httpReq (для инструмента агента web_fetch и MCP-клиента). |
 | `bridge/Texts.kt` | 42 | Чистые функции моста без Android и без сети: тексты ошибок и разбор адреса. |
@@ -247,7 +249,7 @@
 | `github/GithubApi.kt` | 97 | Подключение репозиториев GitHub (только чтение): список репозиториев токена и скачивание архива ветки по умолчанию * в папку агента песочницы (filesDir/work/kairema-work/ |
 | `github/GithubRules.kt` | 57 | Правила GitHub без Android: разбор адреса репозитория, имя папки, перенос папки из архива. Проверяются тестами (GithubRulesTest). |
 | `host/HostRules.kt` | 13 | Правила жизни окна WebView (чистая логика, без Android: проверяется локально тестом HostRulesTest). |
-| `host/WebHost.kt` | 305 | Одно окно WebView на всё приложение. |
+| `host/WebHost.kt` | 330 | Одно окно WebView на всё приложение. |
 | `search/GenericSearch.kt` | 99 | Разбор ответа любого поискового API. |
 | `search/SearchBridge.kt` | 43 | Мост JS <-> индекс поиска (в JS это KairemaSearch). |
 | `search/SearchIndex.kt` | 211 | Локальный индекс для поиска по чатам (файл kairema_search.db, отдельно от kairema.db). |
@@ -267,11 +269,13 @@
 | `terminal/TermuxRunner.kt` | 156 | Запуск команд в Termux (если он установлен). |
 | `update/UpdateRules.kt` | 21 | Правила обновления без Android: какой репозиторий и какой адрес APK разрешены. Проверяются тестами. |
 | `update/Updater.kt` | 103 | Обновление из приложения: берёт последний релиз с GitHub (releases/latest), скачивает APK и открывает системную установку. |
+| `widget/NewChat.kt` | 27 | Общий вход для ярлыка и виджета «Новый чат»: открывает экран приложения и просит интерфейс создать новый чат. |
+| `widget/NewChatWidget.kt` | 22 | Виджет на рабочем столе: одна кнопка «Новый чат». Нажатие открывает приложение на новом чате. |
 
 ### Мосты (`@JavascriptInterface`): как JS вызывает Kotlin
 
 - `attach/Attach.kt`: `attachPick`, `pdfPages`
-- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `sound`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
+- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `sound`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `termuxOpen`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
 - `data/DbBridge.kt`: `loadAll`, `count`, `put`, `remove`, `clear`, `saveFile`, `loadFile`
 - `search/SearchBridge.kt`: `mode`, `sigs`, `put`, `remove`, `clear`, `find`
 - `system/SystemBridge.kt`: `dark`, `bars`

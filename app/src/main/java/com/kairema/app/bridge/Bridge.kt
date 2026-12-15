@@ -237,6 +237,18 @@ class Bridge(private val ctx: Context, private val web: WebView) {
     @JavascriptInterface
     fun termuxStatus(t: String): String = if (Guard.ok(t)) tm.status() else "{}"
 
+    /** 0.66.2: открыть Termux на экране (для шага «Открыть Termux» в проверке). Только запуск приложения, команд не шлёт. */
+    @JavascriptInterface
+    fun termuxOpen(t: String) {
+        if (!Guard.ok(t)) return
+        try {
+            val i = ctx.packageManager.getLaunchIntentForPackage("com.termux") ?: return
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        } catch (e: Exception) {
+        }
+    }
+
     /** Команда в оболочке Android. Вывод идёт кусками, в конце метка кода выхода. */
     @JavascriptInterface
     fun shell(t: String, reqId: String, cmd: String, timeoutSec: Int) {
