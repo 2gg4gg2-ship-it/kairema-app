@@ -93,7 +93,7 @@ function modelMenu(){
  $('[data-pl]',s).dataset.d='u';
  ok.forEach((p,i)=>{
   const r=mdlRow({id:p.model,name:p.name,on:p.id===cur.id,i});
-  r.onclick=()=>{st.set(PROV_ACT,p.id);s.close();apiView()};
+  r.onclick=()=>{st.set(PROV_ACT,p.id);Hooks.run('watch:sync');s.close();apiView()};
   $('[data-pl]',s).append(r)});
  $('[data-mp]',s).onclick=()=>{s.close();show('set');provPage()};
  $('[data-mm]',s).onclick=async()=>{

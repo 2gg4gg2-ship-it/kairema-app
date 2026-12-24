@@ -25,14 +25,14 @@ object WatchAsk {
             "\\uAC00-\\uD7AF\\uF900-\\uFAFF\\uFE30-\\uFE4F\\uFF00-\\uFF60]"
     )
 
-    fun ask(ctx: Context, prov: JSONObject, question: String, mode: String, search: Boolean, cjk: Boolean): String {
+    fun ask(ctx: Context, prov: JSONObject, question: String, mode: String, search: Boolean, cjk: Boolean, role: String = ""): String {
         val id = prov.getString("id")
         val key = SecureKeys.load(ctx, id) ?: throw IllegalStateException("ключ не найден на устройстве")
         val base = prov.getString("url").trimEnd('/')
         if (base.contains("anthropic.com")) throw IllegalStateException("Anthropic в часовом режиме пока не поддержан")
         val endpoint = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
 
-        val sys = StringBuilder(instruction(mode))
+        val sys = StringBuilder(roleInstruction(role) ?: instruction(mode))
         val memory = WatchProfile.memory(ctx)
         if (memory.isNotEmpty()) sys.append("\n\nПамять о пользователе:\n").append(memory)
 
@@ -68,6 +68,15 @@ object WatchAsk {
             "oai" -> body.put("web_search_options", JSONObject())
             else -> throw IllegalStateException("у провайдера нет встроенного поиска")
         }
+    }
+
+    /** Роли и шаблоны из интерфейса часов. Неизвестная роль игнорируется, берётся режим. */
+    fun roleInstruction(role: String): String? = when (role) {
+        "study" -> "Объясняй по шагам, как репетитор, с короткими примерами. Ответ по-русски."
+        "simple" -> "Объясняй максимально просто, как ребёнку. Ответ по-русски."
+        "translate" -> "Переводи текст: на русский, если он на другом языке; иначе на английский. Только перевод."
+        "brief" -> "Отвечай одной короткой фразой по-русски."
+        else -> null
     }
 
     fun instruction(mode: String): String = when (mode) {

@@ -12,7 +12,7 @@ const Watch=(()=>{
  function profile(){
   const provs=(S.providers||[]).filter(p=>p.ok&&p.url&&p.model).map(p=>({id:p.id,name:p.name||p.id,url:p.url,model:p.model,web:webKindOf(p)}));
   let memory='';try{memory=typeof memoryPrompt==='function'?String(memoryPrompt()||''):''}catch(e){}
-  return{v:1,providers:provs,memory:memory.slice(0,4000),cjk:(st.get('kqcjk')||'1')==='1'};
+  return{v:1,providers:provs,memory:memory.slice(0,4000),cjk:(st.get('kqcjk')||'1')==='1',active:(typeof actProv==='function'&&actProv())?actProv().id:''};
  }
  let tries=0;
  function sync(){

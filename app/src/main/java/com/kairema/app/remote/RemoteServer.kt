@@ -137,6 +137,20 @@ object RemoteServer {
         if (len < 0 || len > RemoteRules.MAX_BODY) return 413 to err("too_large")
         if (method == "GET" && path == "/health") return 200 to JSONObject().put("ok", true).put("v", 1).toString()
         if (!RemoteRules.tokenOk(token, RemoteRules.bearer(h["authorization"]))) return 401 to err("unauthorized")
+        if (method == "GET" && path == "/profile") {
+            // Для экрана часов: подключённые провайдеры без ключей, адресов и памяти, плюс активный.
+            val p = WatchProfile.load(ctx) ?: return 503 to err("profile_missing")
+            val src = p.optJSONArray("providers") ?: org.json.JSONArray()
+            val out = org.json.JSONArray()
+            for (i in 0 until src.length()) {
+                val x = src.optJSONObject(i) ?: continue
+                out.put(JSONObject().put("id", x.optString("id")).put("name", x.optString("name")).put("web", x.optString("web")))
+            }
+            return 200 to JSONObject()
+                .put("providers", out)
+                .put("active", p.optString("active"))
+                .toString()
+        }
         if (method == "POST" && path == "/ask") return ask(ctx, readBody(inp, len))
         if (method == "GET" && path.startsWith("/job/")) {
             val id = path.removePrefix("/job/")
@@ -153,13 +167,15 @@ object RemoteServer {
 
     private fun ask(ctx: Context, body: String): Pair<Int, String> {
         val req = JSONObject(body)
-        val pid = req.optString("provider")
         val q = req.optString("q").trim()
         val mode = req.optString("mode", "short")
+        val role = req.optString("role")
         val search = req.optBoolean("search", false)
         if (q.isEmpty() || q.length > 4000) return 400 to err("bad_question")
         if (mode !in setOf("short", "long", "code")) return 400 to err("bad_mode")
         val profile = WatchProfile.load(ctx) ?: return 503 to err("profile_missing")
+        // Пустой provider — активный провайдер Kairema из профиля (поле active).
+        val pid = req.optString("provider").ifEmpty { profile.optString("active") }
         val prov = WatchProfile.provider(ctx, pid) ?: return 404 to err("unknown_provider")
         if (search && prov.optString("web").isEmpty()) return 400 to err("search_unsupported")
         val cjk = profile.optBoolean("cjk", true)
@@ -167,7 +183,7 @@ object RemoteServer {
         val started = System.currentTimeMillis()
         pool.execute {
             try {
-                val answer = WatchAsk.ask(ctx, prov, q, mode, search, cjk)
+                val answer = WatchAsk.ask(ctx, prov, q, mode, search, cjk, role)
                 jobs.finish(id, answer)
                 WatchJournal.add(ctx, pid, mode, q, answer, System.currentTimeMillis() - started, "")
             } catch (e: Exception) {
