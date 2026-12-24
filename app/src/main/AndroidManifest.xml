@@ -91,5 +91,10 @@
             android:name=".service.KeepAliveService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Режим часов: постоянный сервер 127.0.0.1:8766 (включается тумблером в настройках) -->
+        <service
+            android:name=".remote.WatchService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

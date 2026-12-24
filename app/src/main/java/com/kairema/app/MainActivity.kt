@@ -1,4 +1,5 @@
 package com.kairema.app
+import com.kairema.app.remote.RemoteServer
 
 import android.Manifest
 import android.app.Activity
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Inbox.accept(this, intent)
         WebHost.ensure(this)
+        RemoteServer.start(applicationContext)
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.parseColor("#0B0B0C"))
         WebHost.attachTo(this, root)

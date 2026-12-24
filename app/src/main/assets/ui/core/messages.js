@@ -85,7 +85,7 @@ const NB=window.KairemaBridge,Native=(()=>{const pend={};let n=0,tok='';
   window.KairemaNative={chunk(id,t){const p=pend[id];if(!p||!p.on)return;if(p.raw){p.on(t);return}(p.q||(p.q=[])).push(t);if(ctrlChunk(t)){drain(p);return}if(!p.tm)p.tm=setTimeout(()=>drain(p),LIFE.vis?120:1500)},
    done(id,err){const p=pend[id];if(!p)return;drain(p);delete pend[id];err?p.rej(new Error(err)):p.res()},
    life(v){LIFE.vis=!!v;Hooks.run('app:life',LIFE.vis);if(LIFE.vis)Object.keys(pend).forEach(k=>{if(pend[k])drain(pend[k])})},
-   tok(t){if(!tok&&typeof t==='string')tok=t}};
+   tok(t){if(!tok&&typeof t==='string')tok=t},tk(){return tok}};
  return{on:!!NB,
   saveKey:(id,k)=>{if(NB)call('saveKey',id,k)},
   deleteKey:id=>{if(NB)call('deleteKey',id)},
@@ -144,7 +144,7 @@ function askName(){if(S.p.name||st.get('kna'))return;st.set('kna','1');
  const s=sheet(`<h2 style="margin-bottom:6px">Как вас зовут?</h2><p class="sub" style="margin:0 0 14px">Имя можно изменить позже в настройках. Пока имени нет, показывается «Гость».</p><div class="fld"><input id="nm-in" maxlength="60" autocomplete="off" placeholder="Ваше имя"></div><div class="two"><button class="btn ghost" data-c>Пропустить</button><button class="btn" data-o>Сохранить</button></div>`);
  $('[data-c]',s).onclick=s.close;
  $('[data-o]',s).onclick=()=>{const v=$('#nm-in',s).value.trim();if(!v){toast('Введите имя');return}S.p.name=v.slice(0,60);saveProfile();s.close();if(CUR==='set')setView()}}
-const saveProviders=()=>st.set(PKEY,JSON.stringify({c:S.providers,s:S.sproviders}));
+const saveProviders=()=>{st.set(PKEY,JSON.stringify({c:S.providers,s:S.sproviders}));Hooks.run('watch:sync')};
 const loadProviders=()=>{try{const o=JSON.parse(st.get(PKEY)||'{}');if(Array.isArray(o.c))S.providers=o.c;if(Array.isArray(o.s))S.sproviders=o.s}catch(e){}};
 const pid=()=>'p_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* composer */

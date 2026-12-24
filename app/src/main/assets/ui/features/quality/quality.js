@@ -58,7 +58,7 @@ const Quality=(()=>{
   const r2=el('<button class="sr sx-r" data-qc><span class="si">'+ic('edit')+'</span><span class="m"><b></b><small></small></span><span class="sw"></span></button>');
   $('b',r2).textContent=L('Убирать иероглифы');$('small',r2).textContent=L('Если вы пишете не на китайском, лишние иероглифы из ответа удаляются');
   const sw=$('.sw',r2),d2=()=>sw.classList.toggle('on',cjkOff());d2();
-  r2.onclick=()=>{set(KC,cjkOff()?'0':'1');d2()};
+  r2.onclick=()=>{set(KC,cjkOff()?'0':'1');d2();Hooks.run('watch:sync')};
   ab.insertAdjacentElement('beforebegin',r1);ab.insertAdjacentElement('beforebegin',r2)});
  return{prompt,filter,watch,weak,isWeak,core,simple,get allowCjk(){return ok}}})();
 function qualityPrompt(){try{return Quality.prompt()}catch(e){return''}}

@@ -1,9 +1,0 @@
-.msg-act .cost{margin-left:auto;padding:0 6px;font-size:var(--fs-xs);color:var(--tx2);white-space:nowrap;font-variant-numeric:tabular-nums}
-.cs-h{font-size:var(--fs-md);font-weight:var(--fw-semibold);color:var(--tx2);margin:16px 0 8px;text-transform:none}
-.cs-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cs{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px}
-.cs small{display:block;color:var(--tx2);font-size:var(--fs-xs);margin-bottom:4px}.cs b{font-size:var(--fs-xl);font-weight:var(--fw-semibold)}
-.cs-l{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
-.cs-r{display:flex;justify-content:space-between;gap:12px;padding:11px 14px;font-size:var(--fs-md)}.cs-r+.cs-r{border-top:1px solid var(--line)}
-.cs-r .mo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cs-r span:last-child{color:var(--tx2);white-space:nowrap}
-.msg-act .cost{order:10}

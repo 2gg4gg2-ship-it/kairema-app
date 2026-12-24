@@ -24,6 +24,11 @@ import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import com.kairema.app.remote.RemoteRules
+import com.kairema.app.remote.RemoteServer
+import com.kairema.app.remote.WatchJournal
+import com.kairema.app.remote.WatchProfile
+import com.kairema.app.remote.WatchService
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -160,6 +165,46 @@ class Bridge(private val ctx: Context, private val web: WebView) {
     fun saveKey(t: String, id: String, key: String) {
         if (!Guard.ok(t)) return
         SecureKeys.save(ctx, id, key)
+    }
+
+    /** Профиль для часов: {"providers":[{id,name,url,model}],"memory","web"}. Ключи сюда не передаются. */
+    @JavascriptInterface
+    fun setWatchProfile(t: String, json: String) {
+        if (!Guard.ok(t)) return
+        WatchProfile.save(ctx, json)
+    }
+
+    /** Состояние для экрана «Часы»: служба, токен, порт, есть ли профиль. Защищено токеном моста. */
+    @JavascriptInterface
+    fun watchStatus(t: String): String {
+        if (!Guard.ok(t)) return "{}"
+        return JSONObject()
+            .put("service", WatchService.running)
+            .put("token", RemoteServer.token(ctx))
+            .put("port", RemoteRules.PORT)
+            .put("profile", WatchProfile.load(ctx) != null)
+            .toString()
+    }
+
+    /** Тумблер «Постоянная фоновая служба для часов». */
+    @JavascriptInterface
+    fun watchService(t: String, on: Boolean): Boolean {
+        if (!Guard.ok(t)) return false
+        if (on) WatchService.start(ctx) else WatchService.stop(ctx)
+        return true
+    }
+
+    /** Журнал запросов с часов (последние 50) как JSON-массив. */
+    @JavascriptInterface
+    fun watchJournal(t: String): String = if (Guard.ok(t)) WatchJournal.all(ctx) else "[]"
+
+    /** Запуск моста Telegram в Termux: фоновый процесс и wake-lock. Результат приходит асинхронно, в лог Termux. */
+    @JavascriptInterface
+    fun startTelegramBridge(t: String): String {
+        if (!Guard.ok(t)) return "нет доступа"
+        val cmd = "termux-wake-lock; nohup python3 \$HOME/telegram_bridge.py > \$HOME/telegram_bridge.log 2>&1 &"
+        TermuxRunner(ctx).run("tg-bridge-" + System.currentTimeMillis(), cmd, 30L, { }, { })
+        return "Команда отправлена в Termux. Лог моста: ~/telegram_bridge.log"
     }
 
     /** Резервная копия: ключи указанных провайдеров как JSON {id: ключ}. Шифрует и сохраняет их интерфейс, только если владелец это включил. */
