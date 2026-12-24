@@ -34,7 +34,7 @@ const Watch=(()=>{
    const draw=()=>{
     const s=status();
     $('[data-svc]',b).textContent=L(s.service?'Выключить службу':'Включить постоянную службу');
-    $('[data-tl]',b).textContent=L('Токен часов')+(s.profile?'':' · '+L('профиль ещё не получен: откройте провайдеров'));
+    $('[data-tl]',b).textContent=L('Сервер')+': '+(s.server||'?')+' · '+L('Токен часов')+(s.profile?'':' · '+L('профиль ещё не получен: откройте провайдеров'));
     $('[data-tok]',b).textContent=s.token||L('Токен появится после запуска сервера');
     $('[data-copy]',b).textContent=L('Скопировать токен');
     $('[data-tg]',b).textContent=L('Мост Telegram (Termux)');

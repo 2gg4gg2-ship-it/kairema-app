@@ -11,51 +11,78 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
  * Локальный HTTP на 127.0.0.1:8766 для часов. Маршруты:
  *   GET  /health            без токена, только {"ok":true}
- *   POST /ask               {"provider","mode","q"} -> 202 {"jobId"}
+ *   POST /ask               {"provider","mode","q","search"} -> 202 {"jobId"}
  *   GET  /job/{id}          -> {"state","text","error"}
  * Всё остальное требует Authorization: Bearer <токен>. Токен создаётся при первом запуске и пишется в logcat
- * (тег KairemaWatch) для проверки через curl. Экран с токеном будет позже.
- * Постоянная служба пока не добавлена: сервер живёт, пока жив процесс приложения.
+ * (тег KairemaWatch). Состояние сервера виден через status() и экран «Часы».
+ *
+ * Правило запуска: всё, что может упасть, выполняется до bind(). Любая ошибка после bind() закрывает сокет,
+ * иначе ядро принимает соединения в очередь, а читать их некому (клиент получает таймаут без ответа).
  */
 object RemoteServer {
     private const val TAG = "KairemaWatch"
     private const val PREFS = "watch"
 
     @Volatile private var server: ServerSocket? = null
+
+    /** "listening", "stopped" или "error: причина". */
+    @Volatile private var state: String = "stopped"
+
     private val pool: ExecutorService = Executors.newCachedThreadPool()
     val jobs = WatchJobs()
 
+    fun status(): String = state
+
     @Synchronized
     fun start(ctx: Context) {
-        if (server != null) return
+        if (state == "listening" && server != null) return
+        var sock: ServerSocket? = null
         try {
+            val token = token(ctx) // может бросить исключение: делаем ДО bind
             val ss = ServerSocket()
+            sock = ss
             ss.reuseAddress = true
             ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), RemoteRules.PORT), 16)
             server = ss
-            val token = token(ctx)
+            state = "listening"
+            Thread({ acceptLoop(ss, ctx, token) }, "watch-accept").apply { isDaemon = true; start() }
             Log.i(TAG, "сервер на 127.0.0.1:${RemoteRules.PORT}, токен: $token")
-            Thread({
-                while (!ss.isClosed) {
-                    val s = try {
-                        ss.accept()
-                    } catch (e: Exception) {
-                        break
-                    }
-                    pool.execute { handle(ctx, s, token) }
-                }
-            }, "watch-accept").apply { isDaemon = true; start() }
         } catch (e: Exception) {
-            // Порт занят или сеть недоступна: приложение продолжает работать без сервера.
-            Log.w(TAG, "сервер не запущен: ${e.message}")
+            try {
+                sock?.close()
+            } catch (_: Exception) {
+            }
             server = null
+            state = "error: ${e.message}"
+            Log.w(TAG, "сервер не запущен: ${e.message}")
         }
+    }
+
+    private fun acceptLoop(ss: ServerSocket, ctx: Context, token: String) {
+        while (!ss.isClosed) {
+            val s: Socket = try {
+                ss.accept()
+            } catch (e: Exception) {
+                if (ss.isClosed) break
+                // Одна неудачная попытка не должна останавливать приём: логируем и продолжаем.
+                Log.w(TAG, "accept: ${e.message}")
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                }
+                continue
+            }
+            Log.i(TAG, "соединение от ${s.inetAddress.hostAddress}")
+            pool.execute { handle(ctx, s, token) }
+        }
+        if (state == "listening") state = "error: приём соединений остановлен"
     }
 
     /** Токен для экрана «Часы» (создаётся при первом запуске). */
@@ -77,6 +104,8 @@ object RemoteServer {
             val out = s.getOutputStream()
             val (code, json) = try {
                 route(ctx, inp, token)
+            } catch (e: SocketTimeoutException) {
+                408 to err("timeout")
             } catch (e: Exception) {
                 400 to err("bad_request")
             }
@@ -184,6 +213,7 @@ object RemoteServer {
             401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
+            408 -> "Request Timeout"
             413 -> "Payload Too Large"
             503 -> "Service Unavailable"
             else -> "Error"

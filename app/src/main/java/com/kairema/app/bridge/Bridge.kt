@@ -183,6 +183,7 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             .put("token", RemoteServer.token(ctx))
             .put("port", RemoteRules.PORT)
             .put("profile", WatchProfile.load(ctx) != null)
+            .put("server", RemoteServer.status())
             .toString()
     }
 
