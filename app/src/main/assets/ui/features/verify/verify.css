@@ -1,0 +1,28 @@
+/* APEX VERIFY (0.70.0): щит в композере, капсула проверки над ответом, меню режимов. Монохром, как весь интерфейс. */
+.cb.vf.on{background:rgba(127,127,127,.2)}
+.cb.vf.on svg{color:var(--tx)}
+.vcap{margin:0 0 8px;border:1px solid var(--line);border-radius:12px;background:var(--s1);color:var(--tx);font-size:var(--fs-xs);max-width:100%;overflow:hidden}
+.vc-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;box-sizing:border-box;padding:8px 10px;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.vc-dot{width:7px;height:7px;border-radius:50%;background:var(--mut,#8a8a93);flex:none}
+.vcap[data-st="run"] .vc-dot{background:var(--tx);animation:vcPulse 1s ease-in-out infinite}
+.vcap[data-st="ok"] .vc-dot{background:var(--g)}
+.vcap[data-st="halt"] .vc-dot{background:var(--err)}
+.vc-title{font-weight:var(--fw-semibold)}
+.vc-aud{padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.vc-aud.ok{color:var(--g)}
+.vc-aud.warn{color:var(--err)}
+.vc-aud.err{color:var(--mut,#8a8a93)}
+.vc-aud.run{animation:vcPulse 1s ease-in-out infinite}
+@keyframes vcPulse{0%,100%{opacity:.35}50%{opacity:1}}
+.vc-live{padding:0 10px 8px 25px;color:var(--mut,#8a8a93)}
+.vc-body{padding:0 10px 10px;border-top:1px solid var(--line)}
+.vc-body[hidden]{display:none}
+.vc-log{margin:8px 0 0;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;color:var(--tx)}
+.vc-items{margin:8px 0 0;padding-left:18px;font-size:var(--fs-sm)}
+.vc-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.vc-btn{border:1px solid var(--line);background:none;color:var(--tx);border-radius:999px;padding:6px 12px;font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.vpop{position:fixed;z-index:40;min-width:210px;max-width:calc(100vw - 16px);box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--s1);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.vpop-i{text-align:left;padding:10px 12px;border:0;border-radius:10px;background:none;color:var(--tx);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.vpop-i[aria-checked="true"]{background:rgba(127,127,127,.18);font-weight:var(--fw-semibold)}
+.vpop-lab{padding:8px 12px 2px;font-size:var(--fs-2xs);color:var(--mut,#8a8a93)}
+.vpop-sel{margin:0 6px 6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;font-size:var(--fs-sm)}

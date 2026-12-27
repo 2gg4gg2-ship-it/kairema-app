@@ -129,7 +129,7 @@
 | `core/base.js` | 54 | core/base.js: УТИЛИТЫ, ШАБЛОНЫ, СОСТОЯНИЕ, UI-ХЕЛПЕРЫ (page, sheet, меню, формы). |
 | `core/config.js` | 8 | НАСТРОЙКИ ПРИЛОЖЕНИЯ ===== APP_VERSION меняем при каждой сборке вместе с app/build.gradle.kts и README.md. |
 | `core/hooks.js` | 11 | ЯДРО: события и переводы для подключаемых модулей ===== Модуль не правит core/app.js: он подписывается на события (Hooks.on) и добавляет свои переводы (i18nAdd). |
-| `core/messages.js` | 187 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
+| `core/messages.js` | 190 | core/messages.js: СООБЩЕНИЯ, МОСТ К ANDROID (Native), ЧАТ. |
 | `core/onboarding.js` | 58 | core/onboarding.js: ОНБОРДИНГ и FUTURE API. |
 | `core/settings.js` | 137 | core/settings.js: ПРОВАЙДЕРЫ, ПАМЯТЬ, ШАБЛОНЫ, ПРОФИЛЬ, НАСТРОЙКИ, ВКЛАДКИ. |
 | `core/styles.css` | 271 | 01. ТОКЕНЫ: цвета, шрифты, easing |
@@ -154,7 +154,7 @@
 | `features/branch/branch.js` | 56 | ВЕТВЛЕНИЕ ОТВЕТОВ: «Другой ответ» и переключатель ‹ 1/2 › ===== Под ПОСЛЕДНИМ ответом ИИ появляется кнопка ↻ «Другой ответ»: ответ запрашивается заново, прежний не пропад |
 | `features/caps/caps.js` | 79 | ВОЗМОЖНОСТИ МОДЕЛЕЙ: что умеет выбранная модель (авто-определение) ===== Источник 1: данные провайдера (OpenRouter сообщает выходные форматы и параметр reasoning), приход |
 | `features/chats/chats.css` | 23 | Стили модуля chats: диалог «Новый чат», кнопка «Удалить все чаты», анимация удаления. |
-| `features/chats/chats.js` | 250 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
+| `features/chats/chats.js` | 252 | ИСТОРИЯ ЧАТОВ: список и сохранение ===== В приложении (есть KairemaDb) чаты лежат в SQLite на устройстве, картинки и PDF файлами в filesDir/media, в чате хранится только  |
 | `features/cmds/cmds.js` | 16 | БЫСТРЫЕ КОМАНДЫ «/» ДЛЯ ПРИЛОЖЕНИЯ ===== /new: новый чат · /agent: включить или выключить агента-программиста · /agent-set: настройки агента · /marks: закладки · /backup: |
 | `features/coder/coder.css` | 66 | 0.66.2: журнал агента — строки шагов и кнопки отката не ниже 48 dp |
 | `features/coder/coder.js` | 845 | АГЕНТ-ПРОГРАММИСТ (Coder) ===== Модель получает настоящие инструменты (tool calling, как у Codex и Claude Code) и сама ведёт работу циклом: изучить код → править → запуст |
@@ -225,19 +225,22 @@
 | `features/tools/tools.js` | 238 | ФУНКЦИИ ЧАТА: меню «+», режимы ответа, создание изображений, глубокое исследование ===== Кнопка «+» в поле ввода открывает список: вложения (галерея, камера, файлы) и фун |
 | `features/updater/updater.css` | 4 |  |
 | `features/updater/updater.js` | 64 | ОБНОВЛЕНИЕ ИЗ ПРИЛОЖЕНИЯ ===== Настройки → «Обновление»: проверяет последний релиз репозитория на GitHub (releases/latest), показывает, что нового, и по кнопке скачивает  |
+| `features/verify/verify.css` | 29 | APEX VERIFY (0.70.0): щит в композере, капсула проверки над ответом, меню режимов. Монохром, как весь интерфейс. |
+| `features/verify/verify.js` | 278 | APEX VERIFY: проверка ответа ИИ перед показом (0.70.0) ===== Режимы (щит у выбора модели): off, smart (самопроверка внутри одного ответа: модель пишет блок <verify>…</ver |
 | `features/vision/vision.js` | 112 | КАРТИНКИ ДЛЯ МОДЕЛЕЙ БЕЗ ЗРЕНИЯ ===== Модель без зрения (DeepSeek, Llama 3, Qwen без VL и т. |
 | `features/waiting/waiting.css` | 6 | Ожидание ответа модели: строка статуса в пузыре (класс .wait) и точка, которая мерцает |
+| `features/watch/watch.js` | 60 | ЧАСЫ (Amazfit / Zepp Hub) ===== Профиль для локального сервера 127.0.0.1:8766 (провайдеры с ключом, память, флаги) уходит в Kotlin при старте и при событиях 'watch:sync'  |
 | `features/websearch/websearch.js` | 49 | ПОИСК В ИНТЕРНЕТЕ: модель сама решает, нужен ли поиск, и составляет запросы ===== Раньше в поисковик уходил сырой текст вопроса: «а в Москве?» искалось дословно и находил |
-| `index.html` | 123 |  |
+| `index.html` | 126 |  |
 
 ### Индекс файлов Kotlin (`app/src/main/java/com/kairema/app`)
 
 | Файл | Строк | Описание |
 |---|---|---|
-| `MainActivity.kt` | 109 | Экран приложения. |
+| `MainActivity.kt` | 111 | Экран приложения. |
 | `attach/Attach.kt` | 415 | Выбор фото и файлов без файлового выбора WebView. |
 | `attach/ZipText.kt` | 290 | Лимиты чтения архива. |
-| `bridge/Bridge.kt` | 1184 | Мост между интерфейсом (JS) и нативным кодом. |
+| `bridge/Bridge.kt` | 1238 | Мост между интерфейсом (JS) и нативным кодом. |
 | `bridge/Guard.kt` | 22 | Защита моста. |
 | `bridge/HttpRules.kt` | 32 | Правила универсального сетевого метода httpReq (для инструмента агента web_fetch и MCP-клиента). |
 | `bridge/Texts.kt` | 42 | Чистые функции моста без Android и без сети: тексты ошибок и разбор адреса. |
@@ -250,6 +253,13 @@
 | `github/GithubRules.kt` | 57 | Правила GitHub без Android: разбор адреса репозитория, имя папки, перенос папки из архива. Проверяются тестами (GithubRulesTest). |
 | `host/HostRules.kt` | 13 | Правила жизни окна WebView (чистая логика, без Android: проверяется локально тестом HostRulesTest). |
 | `host/WebHost.kt` | 330 | Одно окно WebView на всё приложение. |
+| `remote/RemoteRules.kt` | 33 | Правила локального сервера для часов. |
+| `remote/RemoteServer.kt` | 248 | Локальный HTTP на 127.0.0.1:8766 для часов. |
+| `remote/WatchAsk.kt` | 104 | Один запрос к провайдеру без потока (для часов). |
+| `remote/WatchJobs.kt` | 57 | Задания от часов. |
+| `remote/WatchJournal.kt` | 44 | Журнал запросов с часов: последние 50 вопросов и ответов. |
+| `remote/WatchProfile.kt` | 43 | Профиль часов: присылает интерфейс Kairema через мост. |
+| `remote/WatchService.kt` | 61 | Постоянная служба «Режим часов». |
 | `search/GenericSearch.kt` | 99 | Разбор ответа любого поискового API. |
 | `search/SearchBridge.kt` | 43 | Мост JS <-> индекс поиска (в JS это KairemaSearch). |
 | `search/SearchIndex.kt` | 211 | Локальный индекс для поиска по чатам (файл kairema_search.db, отдельно от kairema.db). |
@@ -269,13 +279,14 @@
 | `terminal/TermuxRunner.kt` | 156 | Запуск команд в Termux (если он установлен). |
 | `update/UpdateRules.kt` | 21 | Правила обновления без Android: какой репозиторий и какой адрес APK разрешены. Проверяются тестами. |
 | `update/Updater.kt` | 103 | Обновление из приложения: берёт последний релиз с GitHub (releases/latest), скачивает APK и открывает системную установку. |
+| `verify/VerifyRules.kt` | 45 | Apex Verify: правила запроса к провайдеру. |
 | `widget/NewChat.kt` | 27 | Общий вход для ярлыка и виджета «Новый чат»: открывает экран приложения и просит интерфейс создать новый чат. |
 | `widget/NewChatWidget.kt` | 22 | Виджет на рабочем столе: одна кнопка «Новый чат». Нажатие открывает приложение на новом чате. |
 
 ### Мосты (`@JavascriptInterface`): как JS вызывает Kotlin
 
 - `attach/Attach.kt`: `attachPick`, `pdfPages`
-- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `sound`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `termuxOpen`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
+- `bridge/Bridge.kt`: `agentNotify`, `agentKeep`, `sound`, `haptic`, `setOrientation`, `copyText`, `shareText`, `shareFile`, `saveFile`, `printHtml`, `saveKey`, `setWatchProfile`, `watchStatus`, `watchService`, `watchJournal`, `startTelegramBridge`, `keysExport`, `keysImport`, `deleteKey`, `inboxTake`, `hasKey`, `cancel`, `termux`, `termuxRequestPermission`, `termuxStatus`, `termuxOpen`, `shell`, `verify`, `models`, `ghList`, `ghClone`, `shot`, `shotInline`, `shotPlay`, `shotInlinePlay`, `updCheck`, `updInstall`, `httpReq`, `chat`, `image`, `saveImage`, `shareImage`, `search`
 - `data/DbBridge.kt`: `loadAll`, `count`, `put`, `remove`, `clear`, `saveFile`, `loadFile`
 - `search/SearchBridge.kt`: `mode`, `sigs`, `put`, `remove`, `clear`, `find`
 - `system/SystemBridge.kt`: `dark`, `bars`
@@ -288,7 +299,7 @@
 |---|---|---|
 | `account:rendered` | sync-ui.js | auth-ui.js |
 | `app:life` | ctxbar.js | messages.js |
-| `app:ready` | a11y.js, about.js, auth-ui.js, backup.js, caps.js, cmds.js, cost.js, filediff.js, game.js, help.js, inbox.js, log.js, memory-ui.js, memory.js, organize.js, roles.js, search.js, sync.js, updater.js | app.js |
+| `app:ready` | a11y.js, about.js, auth-ui.js, backup.js, caps.js, cmds.js, cost.js, filediff.js, game.js, help.js, inbox.js, log.js, memory-ui.js, memory.js, organize.js, roles.js, search.js, sync.js, updater.js, watch.js | app.js |
 | `auth:forgot` | auth-ui.js | auth.js |
 | `chat:answer` | branch.js, cost.js, ctx.js, ctxbar.js, feel.js, memory-ai.js, memory-ui.js, organize.js, share.js, terminal.js | coder.js, messages.js, tools.js |
 | `chat:live-done` | chats.js | coder.js, messages.js |
@@ -300,14 +311,15 @@
 | `md:code` | artifacts.js, terminal.js | md.js |
 | `md:table` | artifacts.js | md.js |
 | `memory:auto` | — | memory-ai.js |
-| `memory:changed` | memory.js | backup.js, memory-ai.js, memory-ui.js, settings.js |
-| `msg:render` | attview.js, branch.js, coder.js, cost.js, ctx.js, draft.js, organize.js, share.js, tools.js | messages.js |
+| `memory:changed` | memory.js, watch.js | backup.js, memory-ai.js, memory-ui.js, settings.js |
+| `msg:render` | attview.js, branch.js, coder.js, cost.js, ctx.js, draft.js, organize.js, share.js, tools.js, verify.js | messages.js |
 | `settings:grouped` | — | settings.js |
-| `settings:rendered` | auth-ui.js, backup.js, coder.js, cost.js, ctx.js, feel.js, filediff.js, game.js, help.js, log.js, organize.js, quality.js, rag.js, roles.js, updater.js | settings.js |
+| `settings:rendered` | auth-ui.js, backup.js, coder.js, cost.js, ctx.js, feel.js, filediff.js, game.js, help.js, log.js, organize.js, quality.js, rag.js, roles.js, updater.js, watch.js | settings.js |
 | `sync:delete` | search.js, sync.js | chats.js, memory.js, sync.js |
 | `sync:left` | auth-ui.js | sync.js |
 | `sync:register` | chats.js, memory.js, sync.js | sync.js |
 | `sync:touch` | search.js, sync.js | backup.js, chats.js, memory.js, sync.js |
+| `watch:sync` | watch.js | messages.js, providers.js, quality.js |
 
 ### Ключи localStorage с префиксом kairema.
 
@@ -349,8 +361,9 @@
 - `kairema.upd.auto`: updater.js
 - `kairema.upd.t`: updater.js
 - `kairema.usage.v1`: backup.js, cost.js
+- `kairema.verify.v1`: verify.js
 - `kairema.welcome.v1`: auth-ui.js
 
 ### Экраны (`SCREENS.<имя>`, открываются через `openScreen`)
-`about`, `account`, `api`, `backup`, `cost`, `filediff`, `game`, `help`, `log`, `marks`, `memory`, `onboarding`, `profile`, `providers`, `roles`, `settings`, `templates`, `terminal`
+`about`, `account`, `api`, `backup`, `cost`, `filediff`, `game`, `help`, `log`, `marks`, `memory`, `onboarding`, `profile`, `providers`, `roles`, `settings`, `templates`, `terminal`, `watch`
 <!-- AUTO:END -->

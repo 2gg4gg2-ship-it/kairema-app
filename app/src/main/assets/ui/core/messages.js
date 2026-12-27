@@ -28,6 +28,7 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
  if(Native.on&&pv){
   if(typeof Vision!=='undefined'&&(await Vision.prepare(msgs,pv))===false){const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();window.GEN=null;if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();return}
   const anth=/anthropic\.com/.test(pv.url),last=[...msgs].reverse().find(x=>x.r==='u');
+  const vp=typeof Verify!=='undefined'?Verify.plan(last?(last.q||last.t):''):null;
   let src=[],serr='',qs=[];
   let nat=false;const mw=typeof Tools!=='undefined'&&Tools.mwebOn();
   if(((S.web&&!mw&&!(typeof isSelfQ==='function'&&isSelfQ(last&&(last.q||last.t))))||(last&&last.deep))&&last){
@@ -45,16 +46,18 @@ async function respond(msgs,box,tag){if(typeof Coder!=='undefined'&&(Coder.on()|
   try{Quality.watch(msgs)}catch(_){}
   let got=false;window.GEN={stopped:0,pr:null,stop(){this.stopped=1;Native.cancel(this.pr&&this.pr.id)}};if(Chat.cmp&&Chat.cmp.upd)Chat.cmp.upd();
   try{
-   const run=h=>{const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===5){if(!got){bd.textContent=t.slice(1);bd.classList.add('wait')}return}if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(!got){got=true;bd.textContent='';bd.classList.remove('wait');m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;Hooks.run('chat:progress',m);mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
+   const run=h=>{if(vp&&typeof Verify!=='undefined')Verify.start(m,d,vp);const pr=Native.run('chat',[JSON.stringify({id:pv.id,url:pv.url,model:pv.model,system:sysPrompt()+(typeof Tools!=='undefined'?Tools.sysx(last):'')+sysExtra(msgs)+(vp?vp.sys:''),think:typeof Tools!=='undefined'?Tools.think():0,notify:1,...(typeof Tools!=='undefined'?Tools.webArg(nat):{}),...(vp?{temp:vp.temp}:{})}),JSON.stringify(h)],t=>{if(t.charCodeAt(0)===5){if(!got){bd.textContent=t.slice(1);bd.classList.add('wait')}return}if(t.charCodeAt(0)===3){m.cut=1;return}if(t.charCodeAt(0)===2){if(typeof Cost!=='undefined')Cost.usage(m,t.slice(1));return}if(t.charCodeAt(0)===1){if(typeof Tools!=='undefined')Tools.thought(d,m,t.slice(1));return}if(typeof Quality!=='undefined'){t=Quality.filter(t);if(!t)return}if(typeof Verify!=='undefined'){t=Verify.feed(m,d,t);if(!t)return}if(!got){got=true;bd.textContent='';bd.classList.remove('wait');m.t='';if(typeof Tools!=='undefined')Tools.thoughtDone(d)}m.t+=t;Hooks.run('chat:progress',m);mdLive(bd,m,()=>scl(box))});if(window.GEN)GEN.pr=pr;return pr};
    try{await run(hist)}catch(e0){
     /* «Запрос слишком большой»: сжимаем историю и пробуем один раз ещё */
     if(!got&&!(window.GEN&&window.GEN.stopped)&&/слишком большой/.test(String(e0&&e0.message))&&typeof Ctx!=='undefined'&&Ctx.autoOn&&Ctx.autoOn()&&await Ctx.auto())await run(mkHist(ctx));else throw e0}
    /* Пустой ответ при включённом поиске: повторяем один раз без результатов поиска */
    if(!got&&ctx&&!GEN.stopped){src=[];serr='модель не ответила с результатами поиска, ответ без них';await run(mkHist(''))}
+   if(typeof Verify!=='undefined'){const fr=Verify.finish(m,d);if(fr){if(!got){bd.textContent='';bd.classList.remove('wait');got=true}m.t=(m.t||'')+fr}}
    if(!got&&GEN.stopped)throw new Error('Canceled');
    if(!got){m.err=1;bd.classList.remove('wait');m.t=bd.textContent=m.think?L('Модель только думала и не успела ответить. Нажмите «Быстрый ответ» в меню «+» или повторите вопрос.'):'Пустой ответ от провайдера'}
-   else{m.src=src.slice(0,5);m.serr=serr;mdRender(bd,m.t,m);scl(box);if(m.cut)stopTail(d,'Ответ оборван лимитом длины. Продолжить');if(typeof Cost!=='undefined')Cost.done(m,pv,hist,sysPrompt());Hooks.run('chat:answer',m,bd)}
+   else{m.src=src.slice(0,5);m.serr=serr;mdRender(bd,m.t,m);scl(box);if(m.cut)stopTail(d,'Ответ оборван лимитом длины. Продолжить');if(typeof Cost!=='undefined')Cost.done(m,pv,hist,sysPrompt());if(typeof Verify!=='undefined')Verify.done(m,d,last?(last.q||last.t):'',pv);Hooks.run('chat:answer',m,bd)}
   }catch(e){
+   if(typeof Verify!=='undefined')Verify.finish(m,d);
    if(window.GEN&&GEN.stopped){
     if(got&&m.t){mdRender(bd,m.t,m);m.stopped=1;stopTail(d)}
     else{const i=msgs.indexOf(m);if(i>=0)msgs.splice(i,1);d.remove();if(!msgs.some(x=>x.t)&&!box.children.length)paint(box,msgs)}
@@ -168,7 +171,7 @@ function composer(o){
  const tpl=()=>{const s=sheet(`<h2 style="margin-bottom:12px">Шаблоны промтов</h2><div id="tl"></div>`);tplList($('#tl',s),t=>{s.close();ta.value=(ta.value?ta.value+'\n':'')+t;grow();ta.focus()})};
  let lp;ta.addEventListener('pointerdown',()=>{lp=setTimeout(tpl,650)});['pointerup','pointermove','pointercancel'].forEach(e=>ta.addEventListener(e,()=>clearTimeout(lp)));
  $('[data-tb]',w).onclick=()=>{if(typeof Roles!=='undefined'&&Roles.pick){Roles.pick(w,ta);return}tpl()};
- w.setText=t=>{ta.value=t;grow()};w.chip=()=>{ch.innerHTML=o.chip();ch.onclick=o.onChip||null};w.busy=b=>{busy=b;upd()};w.upd=upd;const g=()=>{gl.classList.toggle('on',!!S.web);gl.setAttribute('aria-pressed',S.web?'true':'false');gl.title=S.web?'Поиск в интернете включён':'Поиск в интернете выключен'};gl.onclick=()=>toggleWeb();bus.push(g);g();w.chip();if(typeof Tools!=='undefined')Tools.bind(w,o.ph);return w}
+ w.setText=t=>{ta.value=t;grow()};w.chip=()=>{ch.innerHTML=o.chip();ch.onclick=o.onChip||null};w.busy=b=>{busy=b;upd()};w.upd=upd;const g=()=>{gl.classList.toggle('on',!!S.web);gl.setAttribute('aria-pressed',S.web?'true':'false');gl.title=S.web?'Поиск в интернете включён':'Поиск в интернете выключен'};gl.onclick=()=>toggleWeb();bus.push(g);g();w.chip();if(typeof Tools!=='undefined')Tools.bind(w,o.ph);if(typeof Verify!=='undefined')Verify.bind(w);return w}
 /* ===== ЧАТ: единственный чат — с подключённым AI-провайдером ===== */
 function apiView(){Chx.load();const v=$('#v-api'),p=actProv();v.innerHTML='';
  if(!p&&((S.apiMsgs&&S.apiMsgs.length)||Chx.list.some(c=>c.msgs&&c.msgs.length))){

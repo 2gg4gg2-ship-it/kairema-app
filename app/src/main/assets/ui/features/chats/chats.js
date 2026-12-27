@@ -18,6 +18,7 @@ Chx.ser=(m,local)=>{
  if(m.q!=null)o.q=m.q;
  if(m.err)o.err=1;
  if(m.cost)o.cost=m.cost;
+ if(m.vg&&typeof m.vg==='object')o.vg=m.vg;
  const ps=[],nn=[];
  (m.parts||[]).forEach(p=>{
   if(p.k==='text'){const x=String(p.text||'');ps.push({k:'text',name:p.name,text:x.length>CHATS_FILE_MAX?x.slice(0,CHATS_FILE_MAX)+'\n[… файл обрезан в истории]':x})}
@@ -48,6 +49,7 @@ Chx.hyd=o=>{
  if(o.q!=null)m.q=o.q;
  if(o.err)m.err=1;
  if(o.stopped)m.stopped=1;
+ if(o.vg&&typeof o.vg==='object')m.vg=o.vg;
  if(Array.isArray(o.src)&&o.src.length)m.src=o.src.filter(z=>z&&typeof z.url==='string').slice(0,5);
  if(o.serr)m.serr=String(o.serr);
  if(o.x&&typeof o.x==='object'){const x={};if(typeof o.x.cx==='string')x.cx=o.x.cx.slice(0,8000);if(Array.isArray(o.x.vs)&&o.x.vs.length>1){x.vs=o.x.vs.slice(0,8).filter(v=>v&&typeof v.t==='string').map(v=>({t:v.t,src:Array.isArray(v.src)?v.src.slice(0,5):undefined,serr:v.serr,cost:v.cost}));x.vi=Math.max(0,Math.min(x.vs.length-1,+o.x.vi||0))}if(x.cx||(x.vs&&x.vs.length>1))m.x=x}

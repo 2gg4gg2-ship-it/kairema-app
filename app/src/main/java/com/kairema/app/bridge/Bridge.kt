@@ -18,6 +18,7 @@ import com.kairema.app.github.GithubApi
 import com.kairema.app.shot.Shot
 import com.kairema.app.shot.ShotRules
 import com.kairema.app.shot.ShotSteps
+import com.kairema.app.verify.VerifyRules
 import java.io.File
 import com.kairema.app.share.ShareFiles
 import okhttp3.Call
@@ -1140,12 +1141,14 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             body.put("stream_options", JSONObject().put("include_usage", true))
             if (base.contains("openrouter.ai")) body.put("usage", JSONObject().put("include", true))
         }
+        // Apex Verify: лимит токенов для коротких запросов (аудит критиком). Без поля maxtok поведение прежнее.
+        val extraMax = p.optInt("maxtok", 0).takeIf { it > 0 }
         val rb = Request.Builder()
         val endpoint: String
         if (anthropic) {
             if (!base.contains("/v1")) base += "/v1"
             endpoint = if (base.endsWith("/messages")) base else "$base/messages"
-            body.put("max_tokens", maxTokens ?: 16000)
+            body.put("max_tokens", maxTokens ?: extraMax ?: 16000)
             if (sys.isNotEmpty()) body.put("system", sys)
             rb.header("x-api-key", key).header("anthropic-version", "2023-06-01")
         } else {
@@ -1161,6 +1164,11 @@ class Bridge(private val ctx: Context, private val web: WebView) {
             if (think > 0) body.put("reasoning", JSONObject().put("effort", "medium"))
             else if (think < 0) body.put("reasoning", JSONObject().put("enabled", false))
         }
+        // Apex Verify: температуру шлём только там, где модель её принимает (правила в verify/VerifyRules.kt). top_p не шлём.
+        if (p.has("temp") && VerifyRules.allowTemperature(p.getString("model"), anthropic && think > 0)) {
+            body.put("temperature", VerifyRules.clampTemp(p.optDouble("temp", 1.0), anthropic))
+        }
+        if (!anthropic && extraMax != null) body.put(VerifyRules.tokenField(base, p.getString("model")), extraMax)
         // Встроенный поиск самого провайдера (кнопка «Поиск модели»): web = or | anthropic | oai, webmax = число источников.
         val webMode = p.optString("web")
         val webMax = p.optInt("webmax", 3).coerceIn(1, 10)
