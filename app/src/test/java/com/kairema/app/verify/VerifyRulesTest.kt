@@ -2,6 +2,7 @@ package com.kairema.app.verify
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,38 @@ class VerifyRulesTest {
         assertEquals("max_completion_tokens", VerifyRules.tokenField("https://api.openai.com/v1", "o3-mini"))
         assertEquals("max_tokens", VerifyRules.tokenField("https://api.openai.com/v1", "gpt-4o"))
         assertEquals("max_tokens", VerifyRules.tokenField("https://openrouter.ai/api/v1", "openai/o3"))
+    }
+
+    @Test
+    fun thinkBudgetIsCappedOnlyWhenVerifyIsOn() {
+        assertEquals(1024, VerifyRules.thinkBudget(rcap = true))
+        assertEquals(4000, VerifyRules.thinkBudget(rcap = false))
+    }
+
+    @Test
+    fun openAiReasoningEffortIsLowAndMinimalForGpt5Critic() {
+        val api = "https://api.openai.com/v1"
+        assertEquals("low", VerifyRules.reasoningEffort(api, "o3-mini", critic = false))
+        assertEquals("у o-серий minimal не принимается", "low", VerifyRules.reasoningEffort(api, "o3", critic = true))
+        assertEquals("low", VerifyRules.reasoningEffort(api, "gpt-5", critic = false))
+        assertEquals("minimal", VerifyRules.reasoningEffort(api, "gpt-5.1", critic = true))
+    }
+
+    @Test
+    fun plainOpenAiModelsGetNoEffortParameter() {
+        assertNull(VerifyRules.reasoningEffort("https://api.openai.com/v1", "gpt-4o", critic = false))
+    }
+
+    @Test
+    fun openRouterGetsEffortLowForAnyModel() {
+        assertEquals("low", VerifyRules.reasoningEffort("https://openrouter.ai/api/v1", "deepseek/deepseek-r1", critic = false))
+        assertEquals("low", VerifyRules.reasoningEffort("https://openrouter.ai/api/v1", "openai/gpt-4o", critic = true))
+    }
+
+    @Test
+    fun providersWithoutEffortParameterGetNothing() {
+        assertNull(VerifyRules.reasoningEffort("https://api.deepseek.com/v1", "deepseek-reasoner", critic = false))
+        assertNull(VerifyRules.reasoningEffort("https://api.groq.com/openai/v1", "qwen/qwen3-32b", critic = false))
+        assertNull(VerifyRules.reasoningEffort("https://api.anthropic.com/v1", "claude-haiku-5-5", critic = false))
     }
 }

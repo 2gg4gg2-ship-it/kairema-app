@@ -1,4 +1,4 @@
-/* ===== APEX VERIFY: проверка ответа ИИ перед показом (0.70.0) =====
+/* ===== APEX VERIFY: проверка ответа ИИ перед показом (0.70.1) =====
    Режимы (щит у выбора модели): off, smart (самопроверка внутри одного ответа: модель пишет блок <verify>…</verify>,
    потом сам ответ), dual (как smart, плюс аудит: после ответа второй проход подключённым критиком; PASS или до трёх замечаний).
    Ход чата (core/messages.js): Verify.plan() до запроса → Verify.start() перед каждым запуском → Verify.feed() на каждом куске
@@ -26,6 +26,10 @@ const Verify=(()=>{
   '2. MANDATORY CHECKS: [CONTEXT] what the task really needs; [API_TRUTH] each library, method and signature you plan to use exists in the stated version; [EDGE_CASES] 2-3 concrete failure points; [CONFIDENCE] HIGH or MEDIUM, and for MEDIUM the exact missing pieces.',
   '3. OUTPUT DISCIPLINE: after </verify> write only the clean, production-ready result. No filler, no placeholders such as "// TODO".',
   '4. STRICT ABSTENTION: if information you need is missing, output <verify>[HALT: MISSING_CONTEXT]</verify> and then ask 1-2 precise questions instead of guessing.',
+  '5. MINIMAL DIFF & NO OVERENGINEERING:',
+  '   - Fix ONLY real bugs, crashes, leaks, and requested changes.',
+  '   - DO NOT rewrite working architecture from scratch, add unrequested options/configs, or invent complex abstractions unless explicitly asked.',
+  '   - Keep the output as compact and fast to generate as possible.',
   'Write the visible answer in the language of the user.'
  ].join('\n');
  const CRITIC_SYS='Ты — строгий ревьюер кода и фактов. Найди в ответе ниже ТОЛЬКО реальные баги, несуществующие методы/библиотеки, логические противоречия или нарушение условий запроса. Если ошибок нет — ответь одним словом: PASS. Если есть — перечисли их телеграфным списком (макс. 3 пункта).';
@@ -36,6 +40,10 @@ const Verify=(()=>{
  const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
  const live=new WeakMap();   /* m -> {p, s, ended, lp}: разбор потока на время ответа */
  const auditing=new WeakSet();
+ /* Таймаут критика, мс: не дождались — аудит тихо снимается без ошибки, ответ остаётся как был. */
+ const cfg={criticTimeoutMs:15000};
+ /* Агентский режим (Coder) сам вызывает инструменты и пишет файлы: там аудит не запускаем, чтобы не плодить запросы и не ловить 429. */
+ const agentOn=()=>{try{return typeof Coder!=='undefined'&&typeof Coder.on==='function'&&!!Coder.on()}catch(e){return false}};
  const running=m=>{const L=live.get(m);return!!(L&&!L.ended)};
  const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
  const feel=n=>{try{if(typeof Feel==='undefined')return;if(n==='error'&&Feel.error)Feel.error();else if(n==='done'&&Feel.done)Feel.done();else if(Feel.tick)Feel.tick()}catch(e){}};
@@ -48,11 +56,12 @@ const Verify=(()=>{
 
  /* План на один запрос: null, если проверка выключена. */
  function plan(text){
-  if(st.mode==='off')return null;
+  if(st.mode==='off'||agentOn())return null;
   const cls=classify(text);
+  /* req — поля запроса к провайдеру: temp для стабильного ответа, rcap — ограничить размышления (Bridge.kt, VerifyRules.kt). */
   return cls==='simple'
-   ?{mode:st.mode,cls,sys:'\n\n'+SIMPLE_SYS,temp:0.2,tag:false}
-   :{mode:st.mode,cls,sys:'\n\n'+COMPLEX_SYS,temp:0.1,tag:true};
+   ?{mode:st.mode,cls,sys:'\n\n'+SIMPLE_SYS,temp:0.2,tag:false,req:{temp:0.2,rcap:true}}
+   :{mode:st.mode,cls,sys:'\n\n'+COMPLEX_SYS,temp:0.1,tag:true,req:{temp:0.1,rcap:true}};
  }
 
  /* Разбор блока проверки: остановлен ли ответ, уверенность и сколько проверок выведено (из четырёх). */
@@ -128,7 +137,7 @@ const Verify=(()=>{
   if(v.st==='wait')v.st='none';
   paint(d,m);
   feel('done');
-  if(v.mode==='dual')runAudit(m,d,q,pv);
+  if(v.mode==='dual'&&!agentOn())runAudit(m,d,q,pv);
   persist();
  }
 
@@ -149,18 +158,26 @@ const Verify=(()=>{
 
  /* Аудит: второй проход критиком в фоне. Ключ остаётся в Kotlin: передаём только id провайдера. */
  function runAudit(m,d,q,pv){
+  if(agentOn())return;
   const v=m.vg||(m.vg={});
   const c=pickCritic(pv);
   if(!c||typeof Native==='undefined'||!Native.run){v.audit={st:'err',items:[],why:'нет подключённого провайдера'};paint(d,m);return}
   auditing.add(m);v.audit={st:'run',items:[]};paint(d,m);
-  let raw='';
+  let raw='',fin=0,pr=null,tm=0;
+  /* a === null: таймаут. Аудит снимается без строки об ошибке, чтобы не мешать чтению ответа. */
+  const finish=a=>{
+   if(fin)return;fin=1;clearTimeout(tm);auditing.delete(m);
+   if(a)v.audit=a;else delete v.audit;
+   paint(d,m);persist();
+   if(a)feel(a.st==='found'?'error':'tick');
+  };
   const h=[{role:'user',content:'Вопрос пользователя:\n'+String(q||'').slice(0,4000)+'\n\nОтвет для проверки:\n'+String(m.t||'').slice(0,12000)}];
-  const p={id:c.id,url:c.url,model:c.model,system:CRITIC_SYS,think:0,temp:0,maxtok:250};
-  let pr;
-  try{pr=Native.run('chat',[JSON.stringify(p),JSON.stringify(h)],t=>{const k=t.charCodeAt(0);if(k>=1&&k<=5)return;raw+=t})}
+  /* Критик: размышления выключены (think 0), effort минимальный (rcap, rcrit). */
+  const p={id:c.id,url:c.url,model:c.model,system:CRITIC_SYS,think:0,temp:0,maxtok:250,rcap:true,rcrit:true};
+  try{pr=Native.run('chat',[JSON.stringify(p),JSON.stringify(h)],t=>{const k=t.charCodeAt(0);if(k>=1&&k<=5)return;if(!fin)raw+=t})}
   catch(e){pr=Promise.reject(e)}
-  pr.then(()=>{v.audit=parseAudit(raw)},e=>{v.audit={st:'err',items:[],why:String(e&&e.message||'ошибка')}})
-    .then(()=>{auditing.delete(m);paint(d,m);persist();feel(v.audit.st==='found'?'error':'tick')});
+  tm=setTimeout(()=>{try{if(pr&&pr.id)Native.cancel(pr.id)}catch(e){}finish(null)},cfg.criticTimeoutMs);
+  pr.then(()=>finish(parseAudit(raw)),e=>finish({st:'err',items:[],why:String(e&&e.message||'ошибка')}));
  }
 
  const titleOf=(v,run)=>{
@@ -273,5 +290,5 @@ const Verify=(()=>{
  if(typeof Hooks!=='undefined')Hooks.on('msg:render',(d,m)=>{if(m&&m.vg)paint(d,m)});
 
  return{plan,classify,analyze,parseAudit,start,feed,finish,done,bind,syncBtns,setMode,
-  get mode(){return st.mode},get critic(){return st.critic},LABEL,_live:live};
+  get mode(){return st.mode},get critic(){return st.critic},LABEL,_live:live,_cfg:cfg};
 })();

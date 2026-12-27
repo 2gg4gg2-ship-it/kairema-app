@@ -1157,12 +1157,23 @@ class Bridge(private val ctx: Context, private val web: WebView) {
         }
         // Режимы Thinking и Instant: think > 0 думать, think < 0 отвечать быстро, 0 как есть.
         val think = p.optInt("think", 0)
+        // Apex Verify: rcap — ограничить размышления (проверка включена), rcrit — запрос критика. Без флагов поведение прежнее.
+        val rcap = p.optBoolean("rcap", false)
+        val rcrit = p.optBoolean("rcrit", false)
         if (anthropic && think > 0) {
-            body.put("thinking", JSONObject().put("type", "enabled").put("budget_tokens", 4000))
+            body.put("thinking", JSONObject().put("type", "enabled").put("budget_tokens", VerifyRules.thinkBudget(rcap)))
             body.put("max_tokens", 16000)
         } else if (!anthropic && base.contains("openrouter.ai")) {
             if (think > 0) body.put("reasoning", JSONObject().put("effort", "medium"))
             else if (think < 0) body.put("reasoning", JSONObject().put("enabled", false))
+        }
+        // Apex Verify: при проверке ограничиваем размышления там, где провайдер принимает параметр (правила в VerifyRules).
+        // «Отвечать быстро» (think < 0) не трогаем. Anthropic ограничен бюджетом выше; у критика thinking выключен.
+        if (rcap && think >= 0 && !anthropic) {
+            VerifyRules.reasoningEffort(base, p.getString("model"), rcrit)?.let { effort ->
+                if (base.contains("openrouter.ai")) body.put("reasoning", JSONObject().put("effort", effort))
+                else body.put("reasoning_effort", effort)
+            }
         }
         // Apex Verify: температуру шлём только там, где модель её принимает (правила в verify/VerifyRules.kt). top_p не шлём.
         if (p.has("temp") && VerifyRules.allowTemperature(p.getString("model"), anthropic && think > 0)) {

@@ -13,6 +13,8 @@ const store = {};
 const calls = [];          // что ушло в Native.run('chat', …)
 let reply = [];            // чанки ответа критика
 let replyErr = null;
+let hang = false;          // true: критик не отвечает (проверка таймаута)
+const cancelled = [];      // id запросов, которые Verify отменил
 
 const ctx = {
   console, setTimeout, clearTimeout, Promise, JSON, Math, Date, String, Number, Array, Object, Set, Map, RegExp, WeakMap, WeakSet, Error,
@@ -22,15 +24,19 @@ const ctx = {
   Feel: { tick() {}, done() {}, error() {} },
   document: { querySelectorAll: () => [] },
   Native: {
+    cancel(id) { cancelled.push(id); },
     run(fn, args, on) {
       calls.push({ fn, p: JSON.parse(args[0]), h: JSON.parse(args[1]) });
-      return new Promise((res, rej) => {
+      if (hang) { const never = new Promise(() => {}); never.id = 77; return never; }
+      const pr = new Promise((res, rej) => {
         setTimeout(() => {
           if (replyErr) return rej(new Error(replyErr));
           reply.forEach(c => on(c));
           res();
         }, 0);
       });
+      pr.id = 1;
+      return pr;
     }
   }
 };
@@ -69,6 +75,10 @@ assert.strictEqual(pc.tag, true);
 assert.strictEqual(pc.temp, 0.1);
 assert.ok(pc.sys.includes('[APEX VERIFICATION PROTOCOL]'), 'полный протокол в инструкции');
 assert.ok(pc.sys.includes('[HALT: MISSING_CONTEXT]'), 'правило воздержания есть');
+assert.ok(pc.sys.includes('5. MINIMAL DIFF & NO OVERENGINEERING:'), 'правило 5: без раздувания кода');
+assert.ok(pc.sys.includes('Fix ONLY real bugs'), 'правило 5 содержит ограничение правок');
+assert.strictEqual(JSON.stringify(pc.req), '{"temp":0.1,"rcap":true}', 'сложный запрос: temp и ограничение размышлений');
+assert.strictEqual(JSON.stringify(ps.req), '{"temp":0.2,"rcap":true}', 'простой запрос: temp и ограничение размышлений');
 V.setMode('off');
 
 // 3. Разбор потока: тег и блок проверки пришли кусками, по одному символу
@@ -179,8 +189,39 @@ function finish2() {
         assert.strictEqual(m10.vg.audit.st, 'err');
         assert.ok(m10.vg.audit.why.includes('нет сети'));
       } catch (e) { console.error(e); process.exitCode = 1; }
-      V.setMode('off');
-      console.log(process.exitCode ? 'FAIL' : 'ok');
+      extraTests();
     }, 30);
   }, 30);
+}
+
+function extraTests() {
+  // 13. Таймаут критика: запрос отменён, аудит тихо снят без строки об ошибке, поздний ответ не учитывается
+  V._cfg.criticTimeoutMs = 40;
+  hang = true;
+  const m11 = { r: 'a', t: 'Текст' };
+  m11.vg = { mode: 'dual', cls: 'complex', st: 'ok', ms: 1, conf: 'HIGH', n: 4, logs: '' };
+  V.done(m11, null, 'Вопрос', ctx.actProv());
+  setTimeout(() => {
+    try {
+      assert.ok(!('audit' in m11.vg), 'по таймауту аудит снят без ошибки');
+      assert.strictEqual(JSON.stringify(cancelled), '[77]', 'запрос критика отменён через Native.cancel');
+    } catch (e) { console.error(e); process.exitCode = 1; }
+    hang = false;
+    V._cfg.criticTimeoutMs = 15000;
+
+    // 14. Агентский режим (Coder): аудит не запускается и проверка не планируется
+    ctx.Coder = { on: () => true };
+    calls.length = 0;
+    const m12 = { r: 'a', t: 'Текст' };
+    m12.vg = { mode: 'dual', cls: 'complex', st: 'ok', ms: 1, conf: '', n: 0, logs: '' };
+    V.done(m12, null, 'Вопрос', ctx.actProv());
+    try {
+      assert.strictEqual(calls.length, 0, 'в агентском режиме критик не вызывается');
+      assert.ok(!m12.vg.audit, 'в агентском режиме аудита нет');
+      assert.strictEqual(V.plan('Напиши сортировку с проверкой ошибки компиляции'), null, 'в агентском режиме проверка не планируется');
+    } catch (e) { console.error(e); process.exitCode = 1; }
+    delete ctx.Coder;
+    V.setMode('off');
+    console.log(process.exitCode ? 'FAIL' : 'ok');
+  }, 150);
 }

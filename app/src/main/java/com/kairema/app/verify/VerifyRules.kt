@@ -41,4 +41,21 @@ object VerifyRules {
     /** Поле лимита токенов: у OpenAI-рассуждающих моделей max_completion_tokens, у остальных max_tokens. */
     fun tokenField(base: String, model: String): String =
         if (base.contains("api.openai.com") && isOpenAiReasoning(model)) "max_completion_tokens" else "max_tokens"
+
+    /** Бюджет размышлений Anthropic (budget_tokens): при проверке 1024 (минимум API), иначе прежние 4000. */
+    fun thinkBudget(rcap: Boolean): Int = if (rcap) 1024 else 4000
+
+    /**
+     * Уровень размышлений при включённой проверке, или null, если параметра нет.
+     * OpenAI напрямую: только у рассуждающих моделей (остальные отвечают 400 на незнакомое поле). Критику у gpt-5 ставим minimal,
+     * у o-серий minimal не принимается, там low (полностью выключить размышления нельзя).
+     * OpenRouter: effort low; он пропускает параметр мимо моделей без рассуждений. DeepSeek, Groq, Gemini: параметра нет, не шлём.
+     */
+    fun reasoningEffort(base: String, model: String, critic: Boolean): String? {
+        if (base.contains("openrouter.ai")) return "low"
+        if (base.contains("api.openai.com") && isOpenAiReasoning(model)) {
+            return if (critic && shortName(model).startsWith("gpt-5")) "minimal" else "low"
+        }
+        return null
+    }
 }

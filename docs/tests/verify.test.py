@@ -23,7 +23,7 @@ if (window === window.top) {
  window.KairemaBridge = {hasKey:()=>true,cancel(){},copyText:()=>true,saveKey(){},deleteKey(){},termuxStatus:()=>'{}',setOrientation(){},haptic(){},
   chat(id,prov,msgs){const P=JSON.parse(prov),M=JSON.parse(msgs);window.__reqs.push({prov:P,msgs:M});
    const t=window.__script.shift()||{text:'(сценарий кончился)'};
-   setTimeout(()=>{if(t.text)KairemaNative.chunk(id,t.text);KairemaNative.done(id,null)},10)},
+   setTimeout(()=>{if(t.hang)return;if(t.text)KairemaNative.chunk(id,t.text);KairemaNative.done(id,null)},10)},
   shell(){} };
 }"""
 
@@ -63,6 +63,7 @@ with sync_playwright() as p:
     r = last_req(pg)
     check('сложный запрос: протокол в системной инструкции', '[APEX VERIFICATION PROTOCOL]' in (r['prov'].get('system') or ''))
     check('сложный запрос: temp 0.1 передан', r['prov'].get('temp') == 0.1)
+    check('сложный запрос: размышления ограничены (rcap)', r['prov'].get('rcap') is True)
     a = last_answer_cap(pg)
     check('ответ без блока <verify>', a['bd'] == 'Готово: sortedList()', a['bd'])
     check('капсула: проверено', a['title'].startswith('✓ Проверено за'), a['title'])
@@ -92,6 +93,7 @@ with sync_playwright() as p:
     cr = last_req(pg)
     check('аудит: критик получает temp 0 и лимит 250', cr['prov'].get('temp') == 0 and cr['prov'].get('maxtok') == 250, cr['prov'])
     check('аудит: в запросе нет ключа', 'key' not in cr['prov'] and 'apiKey' not in cr['prov'])
+    check('аудит: критик с ограничением размышлений (rcap, rcrit)', cr['prov'].get('rcap') is True and cr['prov'].get('rcrit') is True)
     a = last_answer_cap(pg)
     check('аудит пройден (PASS)', a['pill'] == '✓ Аудит пройден', a['pill'])
 
@@ -108,6 +110,18 @@ with sync_playwright() as p:
     check('vg из истории рисует капсулу', pg.evaluate("!!document.querySelector('.vcap .vc-title')"))
     check('лог из модели не выполняется как HTML', pg.evaluate("!document.querySelector('.vc-log img') && !window.__x"))
     check('сохранение: Chx.ser и Chx.hyd держат vg', pg.evaluate("Chx.hyd(Chx.ser({r:'a',t:'x',vg:{st:'ok',ms:5}})).vg.st") == 'ok')
+    pg.evaluate("document.querySelectorAll('body > .msg').forEach(x=>x.remove())")
+
+    # 8. Таймаут критика: критик не отвечает, аудит тихо снимается, ответ остаётся целым
+    pg.evaluate("Verify._cfg.criticTimeoutMs=400;Verify.setMode('dual')")
+    pg.evaluate("window.__script=[{text:'<verify>[CONTEXT] ок</verify>\\n\\nОтвет C'},{hang:true}]")
+    send(pg, 'Напиши функцию для подсчёта слов в тексте на Kotlin с обработкой ошибок ввода, третий вариант')
+    pg.wait_for_timeout(1500)
+    a = last_answer_cap(pg)
+    check('таймаут критика: ответ на месте', a['bd'] == 'Ответ C', a['bd'])
+    check('таймаут критика: аудит снят без ошибки', a['pill'] == '' and 'Аудит недоступен' not in a['pill'], a['pill'])
+    check('таймаут критика: капсула проверки осталась', a['title'].startswith('✓ Проверено за'), a['title'])
+    pg.evaluate("Verify._cfg.criticTimeoutMs=15000;Verify.setMode('off')")
 
     check('нет ошибок страницы', not errs, errs[:3])
     b.close()
